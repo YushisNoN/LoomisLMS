@@ -1,7 +1,8 @@
 package com.loomis.lms.loomislmsbackend.services;
 
-import com.loomis.lms.loomislmsbackend.dto.test.TestQuestionRequest;
+import com.loomis.lms.loomislmsbackend.dto.test.StudentTestQuestionResponse;
 import com.loomis.lms.loomislmsbackend.dto.test.TestAnswerOptionRequest;
+import com.loomis.lms.loomislmsbackend.dto.test.TestQuestionRequest;
 import com.loomis.lms.loomislmsbackend.entity.*;
 import com.loomis.lms.loomislmsbackend.repository.*;
 
@@ -29,10 +30,32 @@ public class TestService {
     @Autowired
     private CourseRepository courseRepository;
 
+    @Autowired
+    private LessonService lessonService;
+
+    @Autowired
+    private EnrollmentService enrollmentService;
+
     public List<TestQuestion> getQuestions(UUID courseId, UUID moduleId, UUID lessonId, UUID teacherId) {
         checkLessonOwnership(courseId, moduleId, lessonId, teacherId);
 
         return questionRepository.findAllByLesson_IdOrderByPositionAsc(lessonId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<StudentTestQuestionResponse> getStudentQuestions(
+            UUID courseId, UUID moduleId, UUID lessonId, UUID studentId
+    ) {
+        Lesson lesson = lessonService.getPublishedLesson(courseId, moduleId, lessonId);
+        enrollmentService.requireEnrollment(studentId, courseId);
+        if (lesson.getType() != LessonType.TEST) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Урок не является тестом");
+        }
+
+        return questionRepository.findAllByLesson_IdOrderByPositionAsc(lessonId)
+                .stream()
+                .map(StudentTestQuestionResponse::from)
+                .toList();
     }
 
     @Transactional

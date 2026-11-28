@@ -1,13 +1,17 @@
 package com.loomis.lms.loomislmsbackend.controller;
 
+import com.loomis.lms.loomislmsbackend.dto.test.StudentTestQuestionResponse;
 import com.loomis.lms.loomislmsbackend.dto.test.TestQuestionRequest;
 import com.loomis.lms.loomislmsbackend.dto.test.TestQuestionResponse;
 import com.loomis.lms.loomislmsbackend.services.TestService;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.UUID;
@@ -32,6 +36,29 @@ public class TestController {
                 .stream()
                 .map(TestQuestionResponse::from)
                 .toList();
+    }
+
+    @GetMapping("/student")
+    public ResponseEntity<List<StudentTestQuestionResponse>> getStudentQuestions(
+            @PathVariable UUID courseId,
+            @PathVariable UUID moduleId,
+            @PathVariable UUID lessonId,
+            Authentication authentication
+    ) {
+        boolean isStudent = authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_STUDENT"));
+        if (!isStudent) {
+            throw new AccessDeniedException("Недостаточно прав");
+        }
+
+        UUID studentId = UUID.fromString(authentication.getName());
+        try {
+            return ResponseEntity.ok(
+                    testService.getStudentQuestions(courseId, moduleId, lessonId, studentId)
+            );
+        } catch (ResponseStatusException error) {
+            return ResponseEntity.status(error.getStatusCode()).build();
+        }
     }
 
     @PostMapping
