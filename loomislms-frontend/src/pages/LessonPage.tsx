@@ -1,4 +1,3 @@
-
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import MarkdownEditor from '../components/editor/MarkdownEditor'
@@ -13,6 +12,7 @@ interface Lesson {
 }
 
 type BlockType = 'TEXT' | 'VIDEO' | 'PRESENTATION' | 'IMAGE' | 'DIVIDER'
+type VideoMode = 'FILE' | 'LINK'
 
 interface LessonBlock {
     id?: string
@@ -32,7 +32,7 @@ interface UploadedFile {
 
 const blockTypes: { type: BlockType; label: string; description: string }[] = [
     { type: 'TEXT', label: 'Текст', description: 'Текст с Markdown и формулами' },
-    { type: 'VIDEO', label: 'Видео', description: 'Встроенный видеоплеер YouTube' },
+    { type: 'VIDEO', label: 'Видео', description: 'Загрузка видео или ссылка на YouTube' },
     { type: 'PRESENTATION', label: 'Презентация', description: 'Просмотр PDF внутри урока' },
     { type: 'IMAGE', label: 'Изображение', description: 'Картинка по ссылке' },
     { type: 'DIVIDER', label: 'Разделитель', description: 'Визуальное разделение частей урока' },
@@ -40,13 +40,18 @@ const blockTypes: { type: BlockType; label: string; description: string }[] = [
 
 function getYouTubeEmbedUrl(url: string) {
     try {
-        const parsed = new URL(url)
+        const parsed = new URL(url.trim())
 
-        if (parsed.hostname.includes('youtu.be')) {
-            return `https://www.youtube.com/embed/${parsed.pathname.slice(1)}`
+        if (parsed.hostname === 'youtu.be' || parsed.hostname === 'www.youtu.be') {
+            const videoId = parsed.pathname.slice(1).split('/')[0]
+            return videoId ? `https://www.youtube.com/embed/${videoId}` : ''
         }
 
-        if (parsed.hostname.includes('youtube.com')) {
+        if (
+            parsed.hostname === 'youtube.com' ||
+            parsed.hostname === 'www.youtube.com' ||
+            parsed.hostname === 'm.youtube.com'
+        ) {
             if (parsed.pathname === '/watch') {
                 const videoId = parsed.searchParams.get('v')
                 return videoId ? `https://www.youtube.com/embed/${videoId}` : ''
@@ -55,12 +60,21 @@ function getYouTubeEmbedUrl(url: string) {
             if (parsed.pathname.startsWith('/embed/')) {
                 return url
             }
+
+            if (parsed.pathname.startsWith('/shorts/')) {
+                const videoId = parsed.pathname.split('/')[2]
+                return videoId ? `https://www.youtube.com/embed/${videoId}` : ''
+            }
         }
 
         return ''
     } catch {
         return ''
     }
+}
+
+function isYouTubeUrl(url: string) {
+    return Boolean(getYouTubeEmbedUrl(url))
 }
 
 function LessonPage() {
@@ -79,6 +93,7 @@ function LessonPage() {
 
     const [uploadingBlocks, setUploadingBlocks] = useState<Record<string, boolean>>({})
     const [uploadedFileNames, setUploadedFileNames] = useState<Record<string, string>>({})
+    const [videoModes, setVideoModes] = useState<Record<string, VideoMode>>({})
 
     const baseUrl = `http://localhost:8080/api/courses/${id}/modules/${moduleId}/lessons/${lessonId}`
     const blocksUrl = `${baseUrl}/blocks`
@@ -136,12 +151,23 @@ function LessonPage() {
 
                     if (!isActive) return
 
-                    setBlocks(
-                        loadedBlocks.map(block => ({
-                            ...block,
-                            localKey: block.id || crypto.randomUUID(),
-                        }))
-                    )
+                    const mappedBlocks = loadedBlocks.map(block => ({
+                        ...block,
+                        localKey: block.id || crypto.randomUUID(),
+                    }))
+
+                    setBlocks(mappedBlocks)
+
+                    const loadedVideoModes: Record<string, VideoMode> = {}
+
+                    mappedBlocks.forEach(block => {
+                        if (block.type === 'VIDEO') {
+                            loadedVideoModes[block.localKey] =
+                                isYouTubeUrl(block.content) ? 'LINK' : 'FILE'
+                        }
+                    })
+
+                    setVideoModes(loadedVideoModes)
                 }
             } catch (err) {
                 if (isActive) {
@@ -163,8 +189,8 @@ function LessonPage() {
         }
     }, [baseUrl, blocksUrl, id, moduleId, lessonId, navigate])
 
-    async function handleSaveLesson(e: FormEvent<HTMLFormElement>) {
-        e.preventDefault()
+    async function handleSaveLesson(e?: FormEvent<HTMLFormElement>) {
+        e?.preventDefault()
 
         setError('')
         setSuccess('')
@@ -210,15 +236,24 @@ function LessonPage() {
     }
 
     function addBlock(type: BlockType) {
+        const localKey = crypto.randomUUID()
+
         setBlocks(previous => [
             ...previous,
             {
-                localKey: crypto.randomUUID(),
+                localKey,
                 type,
                 content: '',
                 position: previous.length,
             },
         ])
+
+        if (type === 'VIDEO') {
+            setVideoModes(previous => ({
+                ...previous,
+                [localKey]: 'LINK',
+            }))
+        }
 
         setSuccess('')
     }
@@ -231,6 +266,23 @@ function LessonPage() {
                     : block
             )
         )
+
+        setSuccess('')
+    }
+
+    function changeVideoMode(block: LessonBlock, mode: VideoMode) {
+        setVideoModes(previous => ({
+            ...previous,
+            [block.localKey]: mode,
+        }))
+
+        updateBlock(block.localKey, '')
+
+        setUploadedFileNames(previous => {
+            const updated = { ...previous }
+            delete updated[block.localKey]
+            return updated
+        })
 
         setSuccess('')
     }
@@ -281,6 +333,14 @@ function LessonPage() {
             for (const block of blocks) {
                 if (block.type !== 'DIVIDER' && !block.content.trim()) {
                     throw new Error('Заполни содержимое всех блоков')
+                }
+
+                if (
+                    block.type === 'VIDEO' &&
+                    videoModes[block.localKey] === 'LINK' &&
+                    !getYouTubeEmbedUrl(block.content)
+                ) {
+                    throw new Error('Вставь корректную ссылку на YouTube')
                 }
             }
 
@@ -437,6 +497,13 @@ function LessonPage() {
 
             updateBlock(block.localKey, uploadedFile.url)
 
+            if (block.type === 'VIDEO') {
+                setVideoModes(previous => ({
+                    ...previous,
+                    [block.localKey]: 'FILE',
+                }))
+            }
+
             setUploadedFileNames(previous => ({
                 ...previous,
                 [block.localKey]: uploadedFile.originalName,
@@ -467,44 +534,126 @@ function LessonPage() {
                     />
                 )
 
-            case 'VIDEO':
+            case 'VIDEO': {
+                const mode = videoModes[block.localKey] || 'LINK'
+                const embedUrl = getYouTubeEmbedUrl(block.content)
+
                 return (
                     <div className="space-y-4">
-                        <label className="block cursor-pointer rounded-xl border border-dashed border-violet-500/30 bg-violet-500/5 p-6 text-center transition hover:bg-violet-500/10">
-                            <input
-                                type="file"
-                                accept="video/mp4,video/webm"
-                                className="hidden"
-                                disabled={uploadingBlocks[block.localKey]}
-                                onChange={e => {
-                                    const file = e.target.files?.[0]
-                                    if (file) uploadBlockFile(block, file)
-                                    e.target.value = ''
-                                }}
-                            />
+                        <div className="flex flex-wrap gap-2">
+                            <button
+                                type="button"
+                                onClick={() => changeVideoMode(block, 'LINK')}
+                                className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
+                                    mode === 'LINK'
+                                        ? 'bg-violet-600 text-white'
+                                        : 'border border-white/10 text-gray-400 hover:bg-white/5 hover:text-white'
+                                }`}
+                            >
+                                Вставить ссылку
+                            </button>
 
-                            <p className="font-medium text-violet-300">
-                                {uploadingBlocks[block.localKey]
-                                    ? 'Загрузка видео...'
-                                    : 'Выбрать видео'}
-                            </p>
-                            <p className="mt-2 text-xs text-gray-500">
-                                MP4 или WebM · Максимум 500 МБ
-                            </p>
-                        </label>
+                            <button
+                                type="button"
+                                onClick={() => changeVideoMode(block, 'FILE')}
+                                className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
+                                    mode === 'FILE'
+                                        ? 'bg-violet-600 text-white'
+                                        : 'border border-white/10 text-gray-400 hover:bg-white/5 hover:text-white'
+                                }`}
+                            >
+                                Загрузить файл
+                            </button>
+                        </div>
 
-                        {block.content && (
-                            <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
-                                <p className="text-sm text-green-400">
-                                    Видео прикреплено
+                        {mode === 'LINK' && (
+                            <div className="space-y-3">
+                                <label className="block text-sm text-gray-400">
+                                    Ссылка на YouTube
+                                </label>
+
+                                <input
+                                    type="url"
+                                    value={block.content}
+                                    onChange={e => updateBlock(block.localKey, e.target.value)}
+                                    placeholder="https://www.youtube.com/watch?v=..."
+                                    className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-white outline-none transition focus:border-violet-500/50"
+                                />
+
+                                <p className="text-xs text-gray-500">
+                                    Поддерживаются ссылки YouTube, youtu.be и YouTube Shorts.
                                 </p>
-                                <p className="mt-1 break-all text-xs text-gray-500">
-                                    {uploadedFileNames[block.localKey] || block.content}
-                                </p>
+
+                                {block.content && (
+                                    embedUrl ? (
+                                        <div className="overflow-hidden rounded-xl border border-white/10 bg-black">
+                                            <iframe
+                                                src={embedUrl}
+                                                title="Предпросмотр видео"
+                                                className="aspect-video w-full"
+                                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                                                allowFullScreen
+                                            />
+                                        </div>
+                                    ) : (
+                                        <p className="text-sm text-red-400">
+                                            Ссылка не распознана. Проверь URL YouTube.
+                                        </p>
+                                    )
+                                )}
+                            </div>
+                        )}
+
+                        {mode === 'FILE' && (
+                            <div className="space-y-4">
+                                <label className="block cursor-pointer rounded-xl border border-dashed border-violet-500/30 bg-violet-500/5 p-6 text-center transition hover:bg-violet-500/10">
+                                    <input
+                                        type="file"
+                                        accept="video/mp4,video/webm"
+                                        className="hidden"
+                                        disabled={uploadingBlocks[block.localKey]}
+                                        onChange={e => {
+                                            const file = e.target.files?.[0]
+                                            if (file) uploadBlockFile(block, file)
+                                            e.target.value = ''
+                                        }}
+                                    />
+
+                                    <p className="font-medium text-violet-300">
+                                        {uploadingBlocks[block.localKey]
+                                            ? 'Загрузка видео...'
+                                            : 'Выбрать видео'}
+                                    </p>
+
+                                    <p className="mt-2 text-xs text-gray-500">
+                                        MP4 или WebM · Максимум 500 МБ
+                                    </p>
+                                </label>
+
+                                {block.content && (
+                                    <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.03] p-4">
+                                        <p className="text-sm text-green-400">
+                                            Видео прикреплено
+                                        </p>
+
+                                        <p className="break-all text-xs text-gray-500">
+                                            {uploadedFileNames[block.localKey] || block.content}
+                                        </p>
+
+                                        <video
+                                            controls
+                                            className="w-full rounded-lg"
+                                            src={block.content}
+                                        >
+                                            Твой браузер не поддерживает воспроизведение видео.
+                                        </video>
+                                    </div>
+                                )}
                             </div>
                         )}
                     </div>
                 )
+            }
 
             case 'PRESENTATION':
                 return (
@@ -527,6 +676,7 @@ function LessonPage() {
                                     ? 'Загрузка презентации...'
                                     : 'Выбрать презентацию'}
                             </p>
+
                             <p className="mt-2 text-xs text-gray-500">
                                 PDF или PPTX · Максимум 500 МБ
                             </p>
@@ -537,6 +687,7 @@ function LessonPage() {
                                 <p className="text-sm text-green-400">
                                     Презентация прикреплена
                                 </p>
+
                                 <p className="mt-1 break-all text-xs text-gray-500">
                                     {uploadedFileNames[block.localKey] || block.content}
                                 </p>
@@ -566,6 +717,7 @@ function LessonPage() {
                                     ? 'Загрузка изображения...'
                                     : 'Выбрать изображение'}
                             </p>
+
                             <p className="mt-2 text-xs text-gray-500">
                                 PNG, JPG или WEBP
                             </p>
@@ -576,6 +728,7 @@ function LessonPage() {
                                 <p className="text-sm text-green-400">
                                     Изображение прикреплено
                                 </p>
+
                                 <p className="mt-1 break-all text-xs text-gray-500">
                                     {uploadedFileNames[block.localKey] || block.content}
                                 </p>
@@ -599,7 +752,6 @@ function LessonPage() {
     return (
         <div className="min-h-screen bg-[#0b0b12] p-8 text-white">
             <div className="mx-auto max-w-6xl">
-
                 <div className="mb-8 flex items-center gap-4">
                     <button
                         onClick={() => navigate(`/teacher/courses/${id}`)}
@@ -628,7 +780,6 @@ function LessonPage() {
 
                 {lesson && !isLoading && (
                     <div className="rounded-2xl border border-white/10 bg-[#12121c] p-8">
-
                         <div className="mb-8">
                             <p className="mb-2 text-sm text-violet-400">
                                 Урок {lesson.position + 1}
@@ -646,7 +797,6 @@ function LessonPage() {
                         </div>
 
                         <form onSubmit={handleSaveLesson} className="space-y-6">
-
                             <div>
                                 <label className="mb-2 block text-sm text-gray-400">
                                     Название урока
@@ -714,12 +864,12 @@ function LessonPage() {
 
                         {lesson.type === 'LECTURE' && (
                             <div className="mt-8 space-y-8">
-
                                 <div>
                                     <div className="mb-4">
                                         <h2 className="text-xl font-semibold">
                                             Блоки лекции
                                         </h2>
+
                                         <p className="mt-1 text-sm text-gray-500">
                                             Собирай лекцию из отдельных элементов в нужном порядке.
                                         </p>
@@ -736,6 +886,7 @@ function LessonPage() {
                                                 <p className="font-medium text-white">
                                                     + {item.label}
                                                 </p>
+
                                                 <p className="mt-1 text-xs text-gray-500">
                                                     {item.description}
                                                 </p>
@@ -750,6 +901,7 @@ function LessonPage() {
                                             <p className="text-gray-400">
                                                 В лекции пока нет блоков
                                             </p>
+
                                             <p className="mt-2 text-sm text-gray-600">
                                                 Добавь первый блок выше
                                             </p>
@@ -771,6 +923,7 @@ function LessonPage() {
                                                         <p className="font-medium">
                                                             {blockTypes.find(item => item.type === block.type)?.label}
                                                         </p>
+
                                                         <p className="text-xs text-gray-500">
                                                             {block.id ? 'Сохранённый блок' : 'Новый блок'}
                                                         </p>
@@ -817,7 +970,7 @@ function LessonPage() {
                                 <div className="flex flex-wrap items-center gap-4 border-t border-white/10 pt-6">
                                     <button
                                         type="button"
-                                        onClick={handleSaveLesson}
+                                        onClick={() => handleSaveLesson()}
                                         disabled={isSaving || !title.trim()}
                                         className="rounded-xl border border-white/10 px-6 py-3 font-medium text-white transition hover:bg-white/10 disabled:opacity-50"
                                     >

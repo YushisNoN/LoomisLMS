@@ -1,14 +1,8 @@
 import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
 import { useAuth } from '../context/AuthContext'
 import Button from '../components/ui/Button'
 import { useNavigate } from 'react-router-dom'
-
-interface Course {
-    id: string
-    title: string
-    description: string | null
-    createdAt: string
-}
 
 interface Course {
     id: string
@@ -21,6 +15,7 @@ interface Course {
 function TeacherPage() {
     const { user, logout } = useAuth()
     const navigate = useNavigate()
+
     const [title, setTitle] = useState('')
     const [description, setDescription] = useState('')
     const [isCreating, setIsCreating] = useState(false)
@@ -37,11 +32,14 @@ function TeacherPage() {
         try {
             const token = localStorage.getItem('token')
 
-            const response = await fetch('http://localhost:8080/api/courses/my', {
-                headers: {
-                    Authorization: `Bearer ${token}`,
-                },
-            })
+            const response = await fetch(
+                'http://localhost:8080/api/courses/my',
+                {
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                    },
+                }
+            )
 
             if (!response.ok) {
                 throw new Error('Не удалось загрузить курсы')
@@ -64,7 +62,7 @@ function TeacherPage() {
         loadCourses()
     }, [])
 
-    async function handleCreateCourse(e: React.FormEvent<HTMLFormElement>) {
+    async function handleCreateCourse(e: FormEvent<HTMLFormElement>) {
         e.preventDefault()
 
         setError('')
@@ -74,17 +72,20 @@ function TeacherPage() {
         try {
             const token = localStorage.getItem('token')
 
-            const response = await fetch('http://localhost:8080/api/courses', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${token}`,
-                },
-                body: JSON.stringify({
-                    title,
-                    description,
-                }),
-            })
+            const response = await fetch(
+                'http://localhost:8080/api/courses',
+                {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${token}`,
+                    },
+                    body: JSON.stringify({
+                        title,
+                        description,
+                    }),
+                }
+            )
 
             if (!response.ok) {
                 const message = await response.text()
@@ -96,7 +97,6 @@ function TeacherPage() {
             setSuccess('Курс успешно создан!')
 
             await loadCourses()
-
         } catch (err) {
             setError(
                 err instanceof Error
@@ -133,8 +133,8 @@ function TeacherPage() {
                 throw new Error(message || 'Не удалось изменить статус курса')
             }
 
-            setCourses(prev =>
-                prev.map(item =>
+            setCourses((prev) =>
+                prev.map((item) =>
                     item.id === course.id
                         ? { ...item, published: !course.published }
                         : item
@@ -158,13 +158,12 @@ function TeacherPage() {
     }
 
     const totalCourses = courses.length
-    const publishedCourses = courses.filter(course => course.published).length
+    const publishedCourses = courses.filter((course) => course.published).length
     const draftCourses = totalCourses - publishedCourses
 
     return (
         <div className="min-h-screen bg-[#0b0b12] text-white">
             <div className="flex min-h-screen">
-
                 {/* Sidebar */}
                 <aside className="hidden w-64 shrink-0 border-r border-white/10 bg-[#101019] p-6 lg:flex lg:flex-col">
                     <div className="mb-12 flex items-center gap-3">
@@ -218,7 +217,6 @@ function TeacherPage() {
                 {/* Main content */}
                 <main className="min-w-0 flex-1 p-5 sm:p-8 lg:p-10">
                     <div className="mx-auto max-w-7xl">
-
                         {/* Header */}
                         <header className="mb-10 flex flex-wrap items-center justify-between gap-4">
                             <div>
@@ -229,13 +227,9 @@ function TeacherPage() {
                                 <h2 className="text-2xl font-bold sm:text-3xl">
                                     Добро пожаловать, {user?.name?.split(' ')[0]}!
                                 </h2>
-
-                                <p className="mt-2 text-sm text-gray-400">
-                                    Управляй своими курсами и учебными материалами.
-                                </p>
                             </div>
 
-                            <div className="flex items-center gap-4">
+                            <div className="flex flex-wrap items-center gap-3">
                                 <div className="hidden text-right sm:block">
                                     <p className="text-sm font-medium">
                                         {user?.name}
@@ -246,15 +240,33 @@ function TeacherPage() {
                                     </p>
                                 </div>
 
-                                <div className="flex h-11 w-11 items-center justify-center rounded-full border border-violet-400/30 bg-violet-500/20 font-semibold text-violet-300">
+                                <button
+                                    type="button"
+                                    onClick={() => navigate('/profile')}
+                                    title="Мой профиль"
+                                    aria-label="Перейти в профиль"
+                                    className="
+        flex h-11 w-11 shrink-0
+        items-center justify-center
+        rounded-full border border-violet-400/30
+        bg-violet-500/20 font-semibold
+        text-violet-300 transition
+        hover:border-violet-400/60
+        hover:bg-violet-500/30
+        focus:outline-none focus:ring-2
+        focus:ring-violet-400/50
+    "
+                                >
                                     {user?.name?.charAt(0).toUpperCase()}
-                                </div>
+                                </button>
+
                                 <Button
                                     variant="secondary"
                                     onClick={() => navigate('/dashboard')}
                                 >
                                     На главную
                                 </Button>
+
                                 <Button
                                     variant="secondary"
                                     onClick={logout}
@@ -293,10 +305,6 @@ function TeacherPage() {
                                 <h3 className="text-lg font-semibold">
                                     Моя статистика
                                 </h3>
-
-                                <p className="mt-1 text-sm text-gray-500">
-                                    Общая информация о твоей работе
-                                </p>
                             </div>
 
                             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -304,28 +312,24 @@ function TeacherPage() {
                                     icon="◷"
                                     label="Черновики"
                                     value={String(draftCourses)}
-                                    description="Не опубликованы"
                                 />
 
                                 <StatCard
                                     icon="✓"
                                     label="Опубликовано"
                                     value={String(publishedCourses)}
-                                    description="Доступны ученикам"
                                 />
 
                                 <StatCard
                                     icon="♙"
                                     label="Ученики"
                                     value="0"
-                                    description="Записаны на курсы"
                                 />
 
                                 <StatCard
-                                    icon="♙"
-                                    label="Ученики"
-                                    value="0"
-                                    description="Записаны на курсы"
+                                    icon="▤"
+                                    label="Всего курсов"
+                                    value={String(totalCourses)}
                                 />
                             </div>
                         </section>
@@ -336,13 +340,12 @@ function TeacherPage() {
                                 <h3 className="text-lg font-semibold">
                                     Создать курс
                                 </h3>
-
-                                <p className="mt-1 text-sm text-gray-500">
-                                    Начни с названия и краткого описания учебной программы
-                                </p>
                             </div>
 
-                            <form onSubmit={handleCreateCourse} className="max-w-2xl space-y-5">
+                            <form
+                                onSubmit={handleCreateCourse}
+                                className="max-w-2xl space-y-5"
+                            >
                                 <div>
                                     <label className="mb-2 block text-sm font-medium text-gray-300">
                                         Название курса
@@ -401,11 +404,8 @@ function TeacherPage() {
                                 <h3 className="text-lg font-semibold">
                                     Мои курсы
                                 </h3>
-
-                                <p className="mt-1 text-sm text-gray-500">
-                                    Управление учебными программами
-                                </p>
                             </div>
+
                             {courseActionError && (
                                 <p className="mb-4 text-sm text-red-400">
                                     {courseActionError}
@@ -431,18 +431,15 @@ function TeacherPage() {
                                     <h4 className="font-medium">
                                         У тебя пока нет курсов
                                     </h4>
-
-                                    <p className="mt-2 max-w-sm text-sm leading-6 text-gray-500">
-                                        Создай первый курс, чтобы начать наполнять его
-                                        модулями и уроками.
-                                    </p>
                                 </div>
                             ) : (
                                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                                     {courses.map((course) => (
                                         <div
                                             key={course.id}
-                                            onClick={() => navigate(`/teacher/courses/${course.id}`)}
+                                            onClick={() =>
+                                                navigate(`/teacher/courses/${course.id}`)
+                                            }
                                             className="cursor-pointer rounded-xl border border-white/10 bg-white/[0.02] p-5 transition hover:border-violet-500/30 hover:bg-white/[0.04]"
                                         >
                                             <div className="mb-4 flex items-start justify-between gap-3">
@@ -457,7 +454,9 @@ function TeacherPage() {
                                                             : 'border-yellow-500/20 bg-yellow-500/10 text-yellow-400'
                                                     }`}
                                                 >
-                                                    {course.published ? 'Опубликован' : 'Черновик'}
+                                                    {course.published
+                                                        ? 'Опубликован'
+                                                        : 'Черновик'}
                                                 </span>
                                             </div>
 
@@ -466,20 +465,29 @@ function TeacherPage() {
                                             </h4>
 
                                             <p className="mt-2 min-h-12 text-sm leading-6 text-gray-500">
-                                                {course.description || 'Описание отсутствует'}
+                                                {course.description ||
+                                                    'Описание отсутствует'}
                                             </p>
 
                                             <div className="mt-5 border-t border-white/10 pt-4 text-xs text-gray-600">
-                                                Создан: {new Date(course.createdAt).toLocaleDateString('ru-RU')}
+                                                Создан:{' '}
+                                                {new Date(
+                                                    course.createdAt
+                                                ).toLocaleDateString('ru-RU')}
                                             </div>
+
                                             <div
                                                 className="mt-4"
                                                 onClick={(e) => e.stopPropagation()}
                                             >
                                                 <Button
                                                     variant="secondary"
-                                                    disabled={updatingCourseId === course.id}
-                                                    onClick={() => handleTogglePublish(course)}
+                                                    disabled={
+                                                        updatingCourseId === course.id
+                                                    }
+                                                    onClick={() =>
+                                                        handleTogglePublish(course)
+                                                    }
                                                 >
                                                     {updatingCourseId === course.id
                                                         ? 'Обновление...'
@@ -508,10 +516,9 @@ interface StatCardProps {
     icon: string
     label: string
     value: string
-    description: string
 }
 
-function StatCard({ icon, label, value, description }: StatCardProps) {
+function StatCard({ icon, label, value }: StatCardProps) {
     return (
         <div className="rounded-2xl border border-white/10 bg-[#12121d] p-5 transition hover:border-violet-500/30">
             <div className="mb-5 flex items-center justify-between">
@@ -526,10 +533,6 @@ function StatCard({ icon, label, value, description }: StatCardProps) {
 
             <p className="text-3xl font-bold">
                 {value}
-            </p>
-
-            <p className="mt-2 text-xs text-gray-500">
-                {description}
             </p>
         </div>
     )

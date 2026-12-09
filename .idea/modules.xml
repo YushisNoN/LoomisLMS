@@ -2,7 +2,7 @@
 <project version="4">
   <component name="ProjectModuleManager">
     <modules>
-      <module fileurl="file://$PROJECT_DIR$/.idea/IS.iml" filepath="$PROJECT_DIR$/.idea/IS.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/LoomisLMS.iml" filepath="$PROJECT_DIR$/.idea/LoomisLMS.iml" />
       <module fileurl="file://$PROJECT_DIR$/loomislms-frontend/loomislms-frontend.iml" filepath="$PROJECT_DIR$/loomislms-frontend/loomislms-frontend.iml" />
     </modules>
   </component>
