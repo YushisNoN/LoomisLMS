@@ -7,7 +7,9 @@ import org.hibernate.annotations.OnDeleteAction;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Entity
@@ -46,6 +48,11 @@ public class LessonTask {
 
     @OneToMany(mappedBy = "task", cascade = CascadeType.REMOVE)
     private final List<TestAttempt> attempts = new ArrayList<>();
+
+    @ElementCollection
+    @CollectionTable(name = "lesson_task_languages", joinColumns = @JoinColumn(name = "task_id"))
+    @Column(name = "language_id", nullable = false, length = 30)
+    private final Set<String> languageIds = new HashSet<>();
 
     protected LessonTask() {
     }

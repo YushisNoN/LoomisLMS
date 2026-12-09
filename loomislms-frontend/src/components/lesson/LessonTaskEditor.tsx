@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import MarkdownEditor from '../editor/MarkdownEditor'
 import MarkdownPreview from '../editor/MarkdownPreview'
-import { lessonTaskLabels, type LessonTask } from './lessonTasks'
+import Button from '../ui/Button'
+import ProgrammingLanguagePicker from './ProgrammingLanguagePicker'
+import { lessonTaskLabels, type LessonTask, type ProgrammingLanguage } from './lessonTasks'
 
 interface Props {
     lessonUrl: string
@@ -19,6 +21,11 @@ function LessonTaskEditor({ lessonUrl }: Props) {
     const [loading, setLoading] = useState(true)
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState('')
+    const [availableLanguages, setAvailableLanguages] = useState<ProgrammingLanguage[] | null>(null)
+    const [languageError, setLanguageError] = useState('')
+    const [newLanguageIds, setNewLanguageIds] = useState<string[] | null>(null)
+    const [languageDrafts, setLanguageDrafts] = useState<Record<string, string[]>>({})
+    const [savingLanguages, setSavingLanguages] = useState<string | null>(null)
 
     useEffect(() => {
         const controller = new AbortController()
@@ -39,11 +46,28 @@ function LessonTaskEditor({ lessonUrl }: Props) {
             }
         }
 
+        async function loadLanguages() {
+            try {
+                const response = await fetch(`${tasksUrl}/languages`, {
+                    headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+                    signal: controller.signal,
+                })
+                if (!response.ok) throw new Error('Не удалось загрузить языки')
+                const data: ProgrammingLanguage[] = await response.json()
+                if (!controller.signal.aborted) setAvailableLanguages(data)
+            } catch {
+                if (!controller.signal.aborted) setLanguageError('Не удалось загрузить языки.')
+            }
+        }
+
         void loadTasks()
+        void loadLanguages()
         return () => controller.abort()
     }, [tasksUrl])
 
-    const missingContent = (type === 'CODING_TASK' && !statement.trim()) || (type === 'VIDEO' && !video)
+    const selectedLanguages = newLanguageIds ?? availableLanguages?.map(language => language.id) ?? []
+    const missingContent = (type === 'CODING_TASK' && (!statement.trim() || !selectedLanguages.length))
+        || (type === 'VIDEO' && !video)
 
     async function addTask(event: FormEvent<HTMLFormElement>) {
         event.preventDefault()
@@ -76,6 +100,7 @@ function LessonTaskEditor({ lessonUrl }: Props) {
                 body: JSON.stringify({
                     title, type, videoFileId,
                     statement: type === 'CODING_TASK' ? statement : null,
+                    languageIds: type === 'CODING_TASK' ? selectedLanguages : null,
                 }),
             })
             if (!response.ok) throw new Error('Не удалось добавить задание. Попробуйте ещё раз.')
@@ -84,12 +109,40 @@ function LessonTaskEditor({ lessonUrl }: Props) {
             setTasks(previous => [...previous, task])
             setTitle('')
             setStatement('')
+            setNewLanguageIds(null)
             setVideo(null)
             if (videoInput.current) videoInput.current.value = ''
         } catch (error) {
             setError(error instanceof Error ? error.message : 'Не удалось добавить задание.')
         } finally {
             setSaving(false)
+        }
+    }
+
+    async function saveLanguages(taskId: string, languageIds: string[]) {
+        setSavingLanguages(taskId)
+        setError('')
+        try {
+            const response = await fetch(`${tasksUrl}/${taskId}/languages`, {
+                method: 'PUT',
+                headers: {
+                    Authorization: `Bearer ${localStorage.getItem('token')}`,
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ languageIds }),
+            })
+            if (!response.ok) throw new Error('Не удалось сохранить языки.')
+            const updated: LessonTask = await response.json()
+            setTasks(previous => previous.map(task => task.id === taskId ? updated : task))
+            setLanguageDrafts(previous => {
+                const remaining = { ...previous }
+                delete remaining[taskId]
+                return remaining
+            })
+        } catch {
+            setError('Не удалось сохранить языки.')
+        } finally {
+            setSavingLanguages(null)
         }
     }
 
@@ -101,6 +154,7 @@ function LessonTaskEditor({ lessonUrl }: Props) {
 
             {loading && <p role="status" className="mb-4 text-gray-400">Загружаем задания…</p>}
             {error && <p role="status" className="mb-4 text-red-400">{error}</p>}
+            {languageError && <p role="status" className="mb-4 text-red-400">{languageError}</p>}
             {tasks.length > 0 && (
                 <ul className="mb-5 divide-y divide-white/10">
                     {tasks.map(task => (
@@ -120,6 +174,27 @@ function LessonTaskEditor({ lessonUrl }: Props) {
                                     {task.statement && (
                                         <div className="mt-2">
                                             <MarkdownPreview content={task.statement} />
+                                        </div>
+                                    )}
+                                    {!!availableLanguages?.length && (
+                                        <div className="my-3 space-y-3">
+                                            <ProgrammingLanguagePicker
+                                                languages={availableLanguages}
+                                                selected={languageDrafts[task.id]
+                                                    ?? task.languages.map(language => language.id)}
+                                                disabled={savingLanguages === task.id}
+                                                onChange={ids => setLanguageDrafts(previous => ({
+                                                    ...previous, [task.id]: ids,
+                                                }))}
+                                            />
+                                            <Button
+                                                size="sm"
+                                                variant="secondary"
+                                                disabled={!languageDrafts[task.id]?.length || savingLanguages !== null}
+                                                onClick={() => saveLanguages(task.id, languageDrafts[task.id])}
+                                            >
+                                                {savingLanguages === task.id ? 'Сохраняем…' : 'Сохранить языки'}
+                                            </Button>
                                         </div>
                                     )}
                                 </details>
@@ -168,12 +243,27 @@ function LessonTaskEditor({ lessonUrl }: Props) {
                     </label>
                 )}
                 {type === 'CODING_TASK' && (
-                    <MarkdownEditor
-                        title="Условие задачи"
-                        value={statement}
-                        onChange={setStatement}
-                        placeholder="Опишите задачу, формат ввода и вывода"
-                    />
+                    <>
+                        {!!availableLanguages?.length && (
+                            <ProgrammingLanguagePicker
+                                languages={availableLanguages}
+                                selected={selectedLanguages}
+                                disabled={saving}
+                                onChange={setNewLanguageIds}
+                            />
+                        )}
+                        {availableLanguages?.length === 0 && (
+                            <p role="status" className="text-sm text-gray-400">
+                                В системе пока нет доступных языков.
+                            </p>
+                        )}
+                        <MarkdownEditor
+                            title="Условие задачи"
+                            value={statement}
+                            onChange={setStatement}
+                            placeholder="Опишите задачу, формат ввода и вывода"
+                        />
+                    </>
                 )}
                 <button
                     type="submit"

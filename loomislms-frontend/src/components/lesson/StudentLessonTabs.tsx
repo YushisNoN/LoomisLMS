@@ -1,6 +1,6 @@
 import { BookOpen, Code2, ListChecks, Video } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import MarkdownPreview from '../editor/MarkdownPreview'
+import StudentCodingTask from './StudentCodingTask'
 import StudentTest from './StudentTest'
 import VideoPlayer from './VideoPlayer'
 import { lessonTaskLabels, type LessonTask } from './lessonTasks'
@@ -141,9 +141,11 @@ function StudentLessonTabs({
             {activeTask?.type === 'VIDEO' && activeTask.videoUrl && (
                 <VideoPlayer key={activeTask.id} src={activeTask.videoUrl} />
             )}
-            {activeTask?.type === 'CODING_TASK' && activeTask.statement && (
-                <MarkdownPreview content={activeTask.statement} />
-            )}
+            {tasks.filter(task => task.type === 'CODING_TASK' && openedTasks.includes(task.id)).map(task => (
+                <div key={task.id} hidden={task.id !== activeTaskId}>
+                    <StudentCodingTask statement={task.statement} languages={task.languages} />
+                </div>
+            ))}
             {tasks.filter(task => task.type === 'TEST' && openedTasks.includes(task.id)).map(task => (
                 <div key={task.id} hidden={task.id !== activeTaskId}>
                     <StudentTest

@@ -5,6 +5,8 @@ import com.loomis.lms.loomislmsbackend.entity.LessonTask;
 import com.loomis.lms.loomislmsbackend.entity.LessonTaskType;
 import com.loomis.lms.loomislmsbackend.services.LessonService;
 import com.loomis.lms.loomislmsbackend.services.LessonTaskService;
+import com.loomis.lms.loomislmsbackend.services.ProgrammingLanguageCatalog;
+import com.loomis.lms.loomislmsbackend.services.ProgrammingLanguageCatalog.Language;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -22,10 +24,14 @@ public class LessonTaskController {
 
     private final LessonService lessonService;
     private final LessonTaskService taskService;
+    private final ProgrammingLanguageCatalog languages;
 
-    public LessonTaskController(LessonService lessonService, LessonTaskService taskService) {
+    public LessonTaskController(
+            LessonService lessonService, LessonTaskService taskService, ProgrammingLanguageCatalog languages
+    ) {
         this.lessonService = lessonService;
         this.taskService = taskService;
+        this.languages = languages;
     }
 
     @GetMapping
@@ -35,6 +41,15 @@ public class LessonTaskController {
     ) {
         Lesson lesson = ownedLesson(courseId, moduleId, lessonId, authentication);
         return taskService.getTasks(lesson).stream().map(this::toResponse).toList();
+    }
+
+    @GetMapping("/languages")
+    public List<Language> getLanguages(
+            @PathVariable UUID courseId, @PathVariable UUID moduleId, @PathVariable UUID lessonId,
+            Authentication authentication
+    ) {
+        ownedLesson(courseId, moduleId, lessonId, authentication);
+        return languages.available();
     }
 
     @GetMapping("/{taskId}")
@@ -56,9 +71,19 @@ public class LessonTaskController {
         return toResponse(
                 taskService.createTask(
                         lesson, request.title(), request.type(), request.statement(),
-                        request.videoFileId()
+                        request.videoFileId(), request.languageIds()
                 )
         );
+    }
+
+    @PutMapping("/{taskId}/languages")
+    public TaskResponse updateLanguages(
+            @PathVariable UUID courseId, @PathVariable UUID moduleId, @PathVariable UUID lessonId,
+            @PathVariable UUID taskId, @Valid @RequestBody LanguageRequest request,
+            Authentication authentication
+    ) {
+        Lesson lesson = ownedLesson(courseId, moduleId, lessonId, authentication);
+        return toResponse(taskService.updateLanguages(lesson, taskId, request.languageIds()));
     }
 
     @GetMapping("/student")
@@ -84,17 +109,23 @@ public class LessonTaskController {
     }
 
     public record TaskRequest(@Size(max = 150) String title, @NotNull LessonTaskType type,
-                              String statement, UUID videoFileId) {
+                              String statement, UUID videoFileId, List<String> languageIds) {
+    }
+
+    public record LanguageRequest(@NotNull List<String> languageIds) {
     }
 
     private TaskResponse toResponse(LessonTask task) {
         String videoUrl = task.getVideoFile() == null ? null : "/api/files/" + task.getVideoFile().getId();
+        List<Language> allowed = task.getType() == LessonTaskType.CODING_TASK
+                ? languages.forTask(task.getLanguageIds())
+                : List.of();
         return new TaskResponse(
-                task.getId(), task.getTitle(), task.getType(), task.getStatement(), videoUrl
+                task.getId(), task.getTitle(), task.getType(), task.getStatement(), videoUrl, allowed
         );
     }
 
     public record TaskResponse(UUID id, String title, LessonTaskType type,
-                               String statement, String videoUrl) {
+                               String statement, String videoUrl, List<Language> languages) {
     }
 }

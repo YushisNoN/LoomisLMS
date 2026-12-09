@@ -8,6 +8,7 @@ import com.loomis.lms.loomislmsbackend.repository.LessonFileRepository;
 import com.loomis.lms.loomislmsbackend.repository.LessonTaskRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -18,10 +19,15 @@ public class LessonTaskService {
 
     private final LessonTaskRepository taskRepository;
     private final LessonFileRepository fileRepository;
+    private final ProgrammingLanguageCatalog languages;
 
-    public LessonTaskService(LessonTaskRepository taskRepository, LessonFileRepository fileRepository) {
+    public LessonTaskService(
+            LessonTaskRepository taskRepository, LessonFileRepository fileRepository,
+            ProgrammingLanguageCatalog languages
+    ) {
         this.taskRepository = taskRepository;
         this.fileRepository = fileRepository;
+        this.languages = languages;
     }
 
     public List<LessonTask> getTasks(Lesson lesson) {
@@ -36,7 +42,8 @@ public class LessonTaskService {
     }
 
     public LessonTask createTask(
-            Lesson lesson, String title, LessonTaskType type, String statement, UUID videoFileId
+            Lesson lesson, String title, LessonTaskType type, String statement, UUID videoFileId,
+            List<String> languageIds
     ) {
         if (type == LessonTaskType.CODING_TASK && (statement == null || statement.isBlank())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Укажите условие задачи");
@@ -46,7 +53,23 @@ public class LessonTaskService {
         LessonFile video = type == LessonTaskType.VIDEO ? requireVideo(lesson, videoFileId) : null;
         LessonTask task = new LessonTask(lesson, taskTitle, type,
                 type == LessonTaskType.CODING_TASK ? statement.strip() : null, video);
+        if (type == LessonTaskType.CODING_TASK && languageIds != null) {
+            task.getLanguageIds().addAll(languages.validateSelection(languageIds));
+        }
         return taskRepository.save(task);
+    }
+
+    @Transactional
+    public LessonTask updateLanguages(Lesson lesson, UUID taskId, List<String> languageIds) {
+        LessonTask task = taskRepository.findForUpdateByIdAndLesson_Id(taskId, lesson.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Задание не найдено"));
+        if (task.getType() != LessonTaskType.CODING_TASK) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Это задание не принимает код");
+        }
+        var selection = languages.validateSelection(languageIds);
+        task.getLanguageIds().clear();
+        task.getLanguageIds().addAll(selection);
+        return task;
     }
 
     private LessonFile requireVideo(Lesson lesson, UUID fileId) {
