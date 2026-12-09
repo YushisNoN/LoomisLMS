@@ -123,9 +123,21 @@ function DashboardPage() {
                                     </p>
                                 </div>
 
-                                <div className="flex h-11 w-11 items-center justify-center rounded-full border border-violet-400/30 bg-violet-500/20 font-semibold text-violet-300">
+                                <button
+                                    type="button"
+                                    onClick={() => navigate('/profile')}
+                                    title="Мой профиль"
+                                    aria-label="Открыть профиль"
+                                    className="
+        flex h-11 w-11 shrink-0 cursor-pointer
+        items-center justify-center
+        rounded-full border border-violet-400/30
+        bg-violet-500/20 font-semibold text-violet-300
+        transition hover:bg-violet-500/30
+    "
+                                >
                                     {user?.name?.charAt(0).toUpperCase()}
-                                </div>
+                                </button>
                                 {user?.role === 'TEACHER' && (
                                     <Button
                                         variant="secondary"

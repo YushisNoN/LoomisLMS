@@ -1,4 +1,7 @@
+import { useNavigate } from 'react-router-dom'
+
 function Sidebar() {
+    const navigate = useNavigate()
     return (
         <aside className="
             flex
@@ -33,7 +36,13 @@ function Sidebar() {
                     Задания
                 </button>
 
-                <button className="rounded-lg px-4 py-3 text-left text-sm text-text-secondary hover:bg-surface-hover">
+                <button
+                    onClick={() => navigate('/profile')}
+                    className="
+        rounded-lg px-4 py-3 text-left text-sm
+        text-text-secondary hover:bg-surface-hover
+    "
+                >
                     Профиль
                 </button>
             </nav>
