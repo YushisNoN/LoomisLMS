@@ -36,7 +36,7 @@ function App() {
                         />
 
                         <Route
-                            path="/teacher/courses/:id/modules/:moduleId/lessons/:lessonId/test"
+                            path="/teacher/courses/:id/modules/:moduleId/lessons/:lessonId/tasks/:taskId/test"
                             element={<TestEditorPage />}
                         />
                     </Route>

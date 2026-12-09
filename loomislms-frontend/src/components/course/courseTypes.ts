@@ -8,7 +8,8 @@ export interface Module {
 export interface Lesson {
     id: string
     title: string
+    theoryTitle: string | null
     content: string | null
-    type: 'LECTURE' | 'TEXT' | 'TEST' | 'CODING_TASK'
+    type: 'LECTURE' | 'TEXT'
     position: number
 }

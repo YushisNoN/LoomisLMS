@@ -1,0 +1,162 @@
+package com.loomis.lms.loomislmsbackend.services;
+
+import com.loomis.lms.loomislmsbackend.dto.test.StudentTestQuestionResponse;
+import com.loomis.lms.loomislmsbackend.dto.test.StudentTestResult;
+import com.loomis.lms.loomislmsbackend.dto.test.StudentTestSubmissionRequest;
+import com.loomis.lms.loomislmsbackend.dto.test.StudentTestSubmissionRequest.Answer;
+import com.loomis.lms.loomislmsbackend.entity.Lesson;
+import com.loomis.lms.loomislmsbackend.entity.LessonTask;
+import com.loomis.lms.loomislmsbackend.entity.QuestionType;
+import com.loomis.lms.loomislmsbackend.entity.TestAnswerOption;
+import com.loomis.lms.loomislmsbackend.entity.TestAttempt;
+import com.loomis.lms.loomislmsbackend.entity.TestQuestion;
+import com.loomis.lms.loomislmsbackend.repository.TestAttemptRepository;
+import com.loomis.lms.loomislmsbackend.repository.TestQuestionRepository;
+import com.loomis.lms.loomislmsbackend.repository.UserRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+@Service
+public class StudentTestService {
+
+    private final LessonService lessonService;
+    private final LessonTaskService taskService;
+    private final EnrollmentService enrollmentService;
+    private final TestQuestionRepository questionRepository;
+    private final TestAttemptRepository attemptRepository;
+    private final UserRepository userRepository;
+
+    public StudentTestService(
+            LessonService lessonService,
+            LessonTaskService taskService,
+            EnrollmentService enrollmentService,
+            TestQuestionRepository questionRepository,
+            TestAttemptRepository attemptRepository,
+            UserRepository userRepository
+    ) {
+        this.lessonService = lessonService;
+        this.taskService = taskService;
+        this.enrollmentService = enrollmentService;
+        this.questionRepository = questionRepository;
+        this.attemptRepository = attemptRepository;
+        this.userRepository = userRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public List<StudentTestQuestionResponse> getQuestions(
+            UUID courseId, UUID moduleId, UUID lessonId, UUID taskId, UUID studentId
+    ) {
+        Lesson lesson = requireEnrolledLesson(courseId, moduleId, lessonId, studentId);
+        LessonTask task = taskService.requireTest(lesson, taskId);
+        return questionRepository.findAllByTaskOrderByPositionAsc(task)
+                .stream()
+                .map(StudentTestQuestionResponse::from)
+                .toList();
+    }
+
+    @Transactional
+    public StudentTestResult submit(
+            UUID courseId, UUID moduleId, UUID lessonId, UUID taskId, UUID studentId,
+            StudentTestSubmissionRequest request
+    ) {
+        Lesson lesson = requireEnrolledLesson(courseId, moduleId, lessonId, studentId);
+        LessonTask task = taskService.requireTest(lesson, taskId);
+        List<TestQuestion> questions =
+                questionRepository.findAllByTaskOrderByPositionAsc(task);
+        if (questions.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "В тесте нет вопросов");
+        }
+
+        Map<UUID, Answer> answers = new HashMap<>();
+        for (Answer answer : request.answers()) {
+            if (answers.putIfAbsent(answer.questionId(), answer) != null) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "Ответ на вопрос повторяется"
+                );
+            }
+        }
+
+        int correctCount = 0;
+        for (TestQuestion question : questions) {
+            Answer answer = answers.remove(question.getId());
+            if (answer != null && isCorrect(question, answer)) {
+                correctCount++;
+            }
+        }
+        if (!answers.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Вопрос не входит в тест");
+        }
+
+        TestAttempt attempt = new TestAttempt(
+                task, userRepository.getReferenceById(studentId), correctCount, questions.size()
+        );
+        return StudentTestResult.from(attemptRepository.save(attempt));
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<StudentTestResult> getLatestAttempt(
+            UUID courseId, UUID moduleId, UUID lessonId, UUID taskId, UUID studentId
+    ) {
+        Lesson lesson = requireEnrolledLesson(courseId, moduleId, lessonId, studentId);
+        LessonTask task = taskService.requireTest(lesson, taskId);
+        return attemptRepository.findFirstByTaskAndStudent_IdOrderBySubmittedAtDesc(
+                task, studentId
+        ).map(StudentTestResult::from);
+    }
+
+    private Lesson requireEnrolledLesson(UUID courseId, UUID moduleId, UUID lessonId, UUID studentId) {
+        Lesson lesson = lessonService.getPublishedLesson(courseId, moduleId, lessonId);
+        enrollmentService.requireEnrollment(studentId, courseId);
+        return lesson;
+    }
+
+    private boolean isCorrect(TestQuestion question, Answer answer) {
+        List<UUID> selected = answer.selectedOptionIds() == null
+                ? List.of()
+                : answer.selectedOptionIds();
+        String text = answer.textAnswer() == null ? "" : answer.textAnswer().trim();
+
+        if (question.getType() == QuestionType.TEXT) {
+            if (!selected.isEmpty()) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "Ожидается текстовый ответ"
+                );
+            }
+            return !text.isEmpty() && question.getAcceptedTextAnswers().contains(text);
+        }
+
+        if (!text.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ожидается выбор вариантов");
+        }
+        if (question.getType() == QuestionType.SINGLE_CHOICE && selected.size() > 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ожидается один вариант");
+        }
+
+        Set<UUID> selectedIds = new HashSet<>(selected);
+        Set<UUID> allowedIds = question.getOptions().stream()
+                .map(TestAnswerOption::getId)
+                .collect(Collectors.toSet());
+        if (selectedIds.size() != selected.size() || !allowedIds.containsAll(selectedIds)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Недопустимые варианты ответа"
+            );
+        }
+
+        Set<UUID> correctIds = question.getOptions().stream()
+                .filter(option -> Boolean.TRUE.equals(option.getCorrect()))
+                .map(TestAnswerOption::getId)
+                .collect(Collectors.toSet());
+        return !selectedIds.isEmpty() && selectedIds.equals(correctIds);
+    }
+}

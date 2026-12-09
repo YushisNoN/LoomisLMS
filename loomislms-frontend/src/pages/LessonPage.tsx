@@ -1,12 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import MarkdownEditor from '../components/editor/MarkdownEditor'
+import LessonTaskEditor from '../components/lesson/LessonTaskEditor'
 
 interface Lesson {
     id: string
     title: string
+    theoryTitle: string | null
     content: string | null
-    type: 'LECTURE' | 'TEXT' | 'TEST' | 'CODING_TASK'
+    type: 'LECTURE' | 'TEXT'
     position: number
     createdAt: string
 }
@@ -83,6 +85,7 @@ function LessonPage() {
 
     const [lesson, setLesson] = useState<Lesson | null>(null)
     const [title, setTitle] = useState('')
+    const [theoryTitle, setTheoryTitle] = useState('')
     const [content, setContent] = useState('')
     const [blocks, setBlocks] = useState<LessonBlock[]>([])
 
@@ -123,16 +126,9 @@ function LessonPage() {
 
                 if (!isActive) return
 
-                if (data.type === 'TEST') {
-                    navigate(
-                        `/teacher/courses/${id}/modules/${moduleId}/lessons/${lessonId}/test`,
-                        { replace: true }
-                    )
-                    return
-                }
-
                 setLesson(data)
                 setTitle(data.title)
+                setTheoryTitle(data.theoryTitle ?? '')
                 setContent(data.content || '')
 
                 if (data.type === 'LECTURE') {
@@ -211,6 +207,7 @@ function LessonPage() {
                 },
                 body: JSON.stringify({
                     title,
+                    theoryTitle,
                     content,
                     type: lesson?.type,
                 }),
@@ -224,6 +221,7 @@ function LessonPage() {
 
             setLesson(data)
             setTitle(data.title)
+            setTheoryTitle(data.theoryTitle ?? '')
             setContent(data.content || '')
             setSuccess('Изменения урока сохранены')
         } catch (err) {
@@ -796,7 +794,7 @@ function LessonPage() {
                             </p>
                         </div>
 
-                        <form onSubmit={handleSaveLesson} className="space-y-6">
+                        <form id="lesson-details" onSubmit={handleSaveLesson} className="space-y-6">
                             <div>
                                 <label className="mb-2 block text-sm text-gray-400">
                                     Название урока
@@ -812,6 +810,19 @@ function LessonPage() {
                                 />
                             </div>
 
+                            <label className="block text-sm text-gray-400">
+                                Название вкладки теории (необязательно)
+                                <input
+                                    type="text"
+                                    value={theoryTitle}
+                                    onChange={event => setTheoryTitle(event.target.value)}
+                                    placeholder="Теория"
+                                    maxLength={150}
+                                    className="mt-2 w-full rounded-xl border border-white/10 bg-white/[0.03]
+                                        px-4 py-3 text-white outline-none focus:border-violet-500/50"
+                                />
+                            </label>
+
                             {lesson.type === 'TEXT' && (
                                 <div>
                                     <label className="mb-3 block text-sm text-gray-400">
@@ -823,22 +834,6 @@ function LessonPage() {
                                         onChange={setContent}
                                         placeholder="Напиши теорию урока..."
                                         minHeight={600}
-                                    />
-                                </div>
-                            )}
-
-                            {lesson.type === 'CODING_TASK' && (
-                                <div>
-                                    <label className="mb-3 block text-sm text-gray-400">
-                                        Условие задачи
-                                    </label>
-
-                                    <textarea
-                                        value={content}
-                                        onChange={e => setContent(e.target.value)}
-                                        rows={14}
-                                        placeholder="Введите условие задачи..."
-                                        className="w-full resize-y rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-white outline-none transition focus:border-violet-500/50"
                                     />
                                 </div>
                             )}
@@ -969,12 +964,12 @@ function LessonPage() {
 
                                 <div className="flex flex-wrap items-center gap-4 border-t border-white/10 pt-6">
                                     <button
-                                        type="button"
-                                        onClick={() => handleSaveLesson()}
+                                        type="submit"
+                                        form="lesson-details"
                                         disabled={isSaving || !title.trim()}
                                         className="rounded-xl border border-white/10 px-6 py-3 font-medium text-white transition hover:bg-white/10 disabled:opacity-50"
                                     >
-                                        Сохранить название
+                                        Сохранить названия
                                     </button>
 
                                     <button
@@ -994,6 +989,7 @@ function LessonPage() {
                                 </div>
                             </div>
                         )}
+                        <LessonTaskEditor key={lesson.id} lessonUrl={baseUrl} />
                     </div>
                 )}
             </div>

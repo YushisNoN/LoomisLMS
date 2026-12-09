@@ -42,9 +42,7 @@ public class LessonService {
         validateRequest(request);
 
         Lesson lesson = new Lesson();
-        lesson.setTitle(request.title().trim());
-        lesson.setContent(request.content());
-        lesson.setType(request.type());
+        applyLessonDetails(lesson, request);
         lesson.setModule(module);
 
         int position = lessonRepository
@@ -101,11 +99,17 @@ public class LessonService {
 
         Lesson lesson = findLesson(moduleId, lessonId);
 
+        applyLessonDetails(lesson, request);
+        return lessonRepository.save(lesson);
+    }
+
+    private void applyLessonDetails(Lesson lesson, LessonRequest request) {
         lesson.setTitle(request.title().trim());
         lesson.setContent(request.content());
         lesson.setType(request.type());
-
-        return lessonRepository.save(lesson);
+        if (request.theoryTitle() != null) {
+            lesson.setTheoryTitle(request.theoryTitle().isBlank() ? null : request.theoryTitle().strip());
+        }
     }
 
     private Module checkModuleOwnership(UUID courseId, UUID moduleId, UUID teacherId) {
@@ -143,6 +147,10 @@ public class LessonService {
                     HttpStatus.BAD_REQUEST,
                     "Необходимо указать тип урока"
             );
+        }
+
+        if (request.theoryTitle() != null && request.theoryTitle().strip().length() > 150) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Название теории слишком длинное");
         }
     }
 

@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import Button from '../components/ui/Button'
 import LessonBlockRenderer from '../components/lesson/LessonBlockRender'
 import type { LessonBlock } from '../components/lesson/LessonBlockRender'
+import StudentLessonTabs from '../components/lesson/StudentLessonTabs'
 import CourseNavigation from '../components/course/CourseNavigation'
 import type { Lesson, Module } from '../components/course/courseTypes'
 
@@ -12,6 +13,8 @@ interface Course {
     title: string
     createdAt: string
 }
+
+type SelectedLesson = Lesson & { moduleId: string }
 
 function StudentCoursePage() {
     const { id = '' } = useParams()
@@ -33,7 +36,7 @@ function StudentCourse({ courseId }: { courseId: string }) {
     const [loadingModules, setLoadingModules] = useState<Record<string, boolean>>({})
     const [moduleErrors, setModuleErrors] = useState<Record<string, string>>({})
 
-    const [selectedLesson, setSelectedLesson] = useState<Lesson | null>(null)
+    const [selectedLesson, setSelectedLesson] = useState<SelectedLesson | null>(null)
     const [lessonBlocks, setLessonBlocks] = useState<LessonBlock[]>([])
     const [loadingBlocks, setLoadingBlocks] = useState(false)
     const [lessonError, setLessonError] = useState('')
@@ -92,7 +95,7 @@ function StudentCourse({ courseId }: { courseId: string }) {
 
     const openLesson = useCallback(async (moduleId: string, lesson: Lesson) => {
         lessonRequest.current?.abort()
-        setSelectedLesson(lesson)
+        setSelectedLesson({ ...lesson, moduleId })
         setLessonBlocks([])
         setLessonError('')
         setLoadingBlocks(lesson.type === 'LECTURE')
@@ -118,7 +121,7 @@ function StudentCourse({ courseId }: { courseId: string }) {
         } catch (error) {
             if (signal.aborted) return
             console.error('[STUDENT LESSON BLOCKS]', error)
-            setLessonError('Не удалось загрузить содержимое урока')
+            setLessonError('Не удалось загрузить материалы урока')
         } finally {
             if (!signal.aborted) setLoadingBlocks(false)
         }
@@ -302,33 +305,41 @@ function StudentCourse({ courseId }: { courseId: string }) {
                     {selectedLesson ? (
                         <section className="min-w-0 rounded-2xl border border-white/10
                             bg-[#12121d] p-4 sm:p-8">
-                            <div className="mb-6">
-                                <h3 className="text-2xl font-bold wrap-break-word">
-                                    {selectedLesson.title}
-                                </h3>
-                            </div>
+                            <h3 className="mb-6 text-2xl font-bold wrap-break-word">
+                                {selectedLesson.title}
+                            </h3>
 
-                            {loadingBlocks ? (
-                                <p role="status" className="text-gray-400">
-                                    Загружаем содержимое...
-                                </p>
-                            ) : lessonError ? (
-                                <p role="status" className="text-red-400">
-                                    {lessonError}
-                                </p>
-                            ) : selectedLesson.type === 'LECTURE' ? (
-                                lessonBlocks.length === 0 ? (
-                                    <p className="text-gray-400">
-                                        В этой лекции пока нет содержимого.
+                            <StudentLessonTabs
+                                key={selectedLesson.id}
+                                courseId={courseId}
+                                moduleId={selectedLesson.moduleId}
+                                lessonId={selectedLesson.id}
+                                theoryTitle={selectedLesson.theoryTitle}
+                                hasOnlyVideo={lessonBlocks.length > 0
+                                    && lessonBlocks.every(block => block.type === 'VIDEO')}
+                            >
+                                {loadingBlocks ? (
+                                    <p role="status" className="text-gray-400">
+                                        Загружаем содержимое...
                                     </p>
+                                ) : lessonError ? (
+                                    <p role="status" className="text-red-400">
+                                        {lessonError}
+                                    </p>
+                                ) : selectedLesson.type === 'LECTURE' ? (
+                                    lessonBlocks.length === 0 ? (
+                                        <p className="text-gray-400">
+                                            В этой лекции пока нет содержимого.
+                                        </p>
+                                    ) : (
+                                        <LessonBlockRenderer blocks={lessonBlocks} />
+                                    )
                                 ) : (
-                                    <LessonBlockRenderer blocks={lessonBlocks} />
-                                )
-                            ) : (
-                                <div className="whitespace-pre-wrap leading-7 text-gray-300">
-                                    {selectedLesson.content || 'Содержимое урока пока отсутствует.'}
-                                </div>
-                            )}
+                                    <div className="whitespace-pre-wrap leading-7 text-gray-300">
+                                        {selectedLesson.content || 'В уроке пока нет материалов.'}
+                                    </div>
+                                )}
+                            </StudentLessonTabs>
                         </section>
                     ) : (
                         <p
@@ -336,7 +347,7 @@ function StudentCourse({ courseId }: { courseId: string }) {
                             className="rounded-2xl border border-white/10 bg-[#12121d]
                                 px-6 py-10 text-center text-sm text-gray-400"
                         >
-                            {initialLessonStatus === 'loading' && 'Ищем первый урок...'}
+                            {initialLessonStatus === 'loading' && 'Ищем первый урок…'}
                             {initialLessonStatus === 'empty' && 'В курсе пока нет уроков.'}
                             {initialLessonStatus === null && (
                                 'Откройте модуль и выберите урок в программе курса.'

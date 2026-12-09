@@ -31,9 +31,9 @@ public class TestQuestion {
     @Column(nullable = false)
     private Integer position = 0;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "lesson_id", nullable = false)
-    private Lesson lesson;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "task_id", nullable = false)
+    private LessonTask task;
 
     @OneToMany(
             mappedBy = "question",

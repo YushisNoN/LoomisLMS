@@ -162,11 +162,16 @@ function FormulaField({
 }
 
 function TestEditorPage() {
+    const { taskId } = useParams()
+    return taskId ? <TestEditor key={taskId} taskId={taskId} /> : null
+}
+
+function TestEditor({ taskId }: { taskId: string }) {
     const { id, moduleId, lessonId } = useParams()
     const navigate = useNavigate()
 
     const [questions, setQuestions] = useState<TestQuestion[]>([])
-    const [lessonTitle, setLessonTitle] = useState('')
+    const [taskTitle, setTaskTitle] = useState<string | null>(null)
 
     const [question, setQuestion] = useState('')
     const [type, setType] = useState<QuestionType>('SINGLE_CHOICE')
@@ -187,7 +192,8 @@ function TestEditorPage() {
     const [success, setSuccess] = useState('')
 
     const baseUrl = `http://localhost:8080/api/courses/${id}/modules/${moduleId}/lessons/${lessonId}`
-    const questionsUrl = `${baseUrl}/questions`
+    const testDetailsUrl = `${baseUrl}/tasks/${taskId}`
+    const questionsUrl = `${testDetailsUrl}/questions`
 
     useEffect(() => {
         let active = true
@@ -201,7 +207,7 @@ function TestEditorPage() {
                 }
 
                 const [lessonResponse, questionsResponse] = await Promise.all([
-                    fetch(baseUrl, {
+                    fetch(testDetailsUrl, {
                         headers: {
                             Authorization: `Bearer ${token}`,
                         },
@@ -226,7 +232,7 @@ function TestEditorPage() {
                     throw new Error('Этот урок не является тестом')
                 }
 
-                setLessonTitle(lesson.title)
+                setTaskTitle(lesson.title)
                 setQuestions(loadedQuestions)
             } catch (err) {
                 if (active) {
@@ -248,7 +254,7 @@ function TestEditorPage() {
         return () => {
             active = false
         }
-    }, [baseUrl, questionsUrl])
+    }, [testDetailsUrl, questionsUrl])
 
     function resetForm() {
         setQuestion('')
@@ -488,10 +494,12 @@ function TestEditorPage() {
 
                 <div className="mb-8 flex flex-wrap items-center gap-4">
                     <button
-                        onClick={() => navigate(`/teacher/courses/${id}`)}
+                        onClick={() => navigate(
+                            `/teacher/courses/${id}/modules/${moduleId}/lessons/${lessonId}`
+                        )}
                         className="text-sm text-gray-400 transition hover:text-white"
                     >
-                        ← К курсу
+                        ← К уроку
                     </button>
 
                     <button
@@ -503,12 +511,12 @@ function TestEditorPage() {
                 </div>
 
                 <div className="mb-8">
-                    <p className="mb-2 text-sm font-medium text-violet-400">
-                        Редактор теста
-                    </p>
+                    {taskTitle && (
+                        <p className="mb-2 text-sm font-medium text-violet-400">Редактор теста</p>
+                    )}
 
                     <h1 className="text-3xl font-bold">
-                        {lessonTitle || 'Загрузка теста...'}
+                        {taskTitle ?? 'Редактор теста'}
                     </h1>
 
                     <p className="mt-2 text-sm text-gray-500">

@@ -9,6 +9,7 @@ import java.util.UUID;
 public record LessonResponse(
         UUID id,
         String title,
+        String theoryTitle,
         String content,
         LessonType type,
         Integer position,
@@ -19,6 +20,7 @@ public record LessonResponse(
         return new LessonResponse(
                 lesson.getId(),
                 lesson.getTitle(),
+                lesson.getTheoryTitle(),
                 lesson.getContent(),
                 lesson.getType(),
                 lesson.getPosition(),

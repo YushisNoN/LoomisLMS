@@ -9,7 +9,7 @@ interface Course {
     createdAt: string
 }
 
-type LessonType = 'LECTURE' | 'TEXT' | 'TEST' | 'CODING_TASK'
+type LessonType = 'LECTURE' | 'TEXT'
 
 interface Lesson {
     id: string
@@ -33,9 +33,7 @@ const API_URL = 'http://localhost:8080'
 
 const lessonTypeLabels: Record<LessonType, string> = {
     LECTURE: 'Лекция',
-    TEXT: 'Текстовая теория',
-    TEST: 'Тест',
-    CODING_TASK: 'Задача на программирование'
+    TEXT: 'Текстовая теория'
 }
 
 function CoursePage() {
@@ -509,8 +507,6 @@ function CoursePage() {
                                                 >
                                                     <option value="LECTURE">Лекция</option>
                                                     <option value="TEXT">Текстовая теория</option>
-                                                    <option value="TEST">Тест</option>
-                                                    <option value="CODING_TASK">Задача на программирование</option>
                                                 </select>
 
                                                 <button
