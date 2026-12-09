@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
 
+import MarkdownCodeBlock from '../editor/MarkdownCodeBlock'
 import VideoPlayer from './VideoPlayer'
 import { useAuthenticatedFile } from '../../hooks/useAuthenticatedFile'
 
@@ -78,11 +79,7 @@ function LessonBlockRenderer({ blocks }: Props) {
                                         rehypeKatex,
                                     ]}
                                     components={{
-                                        pre: ({ children }) => (
-                                            <pre className="overflow-x-auto rounded-xl border border-white/10 bg-[#090910] p-5 text-sm leading-6">
-                                                {children}
-                                            </pre>
-                                        ),
+                                        pre: MarkdownCodeBlock,
                                         code: ({ children, className }) => (
                                             <code
                                                 className={`${className || ''} rounded bg-white/10 px-1.5 py-0.5 text-violet-300`}
