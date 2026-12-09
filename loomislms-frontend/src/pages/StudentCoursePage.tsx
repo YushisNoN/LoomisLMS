@@ -10,7 +10,6 @@ import type { Lesson, Module } from '../components/course/courseTypes'
 interface Course {
     id: string
     title: string
-    description: string | null
     createdAt: string
 }
 
@@ -192,21 +191,6 @@ function StudentCourse({ courseId }: { courseId: string }) {
         }
     }, [courseUrl, courseLoadAttempt, loadModuleLessons, openLesson])
 
-    function getLessonTypeName(type: Lesson['type']) {
-        switch (type) {
-            case 'LECTURE':
-                return 'Лекция'
-            case 'TEXT':
-                return 'Теория'
-            case 'TEST':
-                return 'Тест'
-            case 'CODING_TASK':
-                return 'Задача на программирование'
-            default:
-                return 'Урок'
-        }
-    }
-
     function toggleModule(moduleId: string) {
         manualSelection.current = true
         setInitialLessonStatus(null)
@@ -300,10 +284,6 @@ function StudentCourse({ courseId }: { courseId: string }) {
                     <h2 className="text-3xl font-bold">
                         {course.title}
                     </h2>
-
-                    <p className="mt-4 max-w-3xl leading-7 text-gray-400">
-                        {course.description || 'Описание курса пока отсутствует'}
-                    </p>
                 </div>
 
                 <div className="grid items-start gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
@@ -317,16 +297,12 @@ function StudentCourse({ courseId }: { courseId: string }) {
                         onToggleModule={toggleModule}
                         onRetryModule={requestModuleLessons}
                         onOpenLesson={selectLesson}
-                        getLessonTypeName={getLessonTypeName}
                     />
 
                     {selectedLesson ? (
                         <section className="min-w-0 rounded-2xl border border-white/10
                             bg-[#12121d] p-4 sm:p-8">
                             <div className="mb-6">
-                                <p className="mb-2 text-sm text-violet-400">
-                                    {getLessonTypeName(selectedLesson.type)}
-                                </p>
                                 <h3 className="text-2xl font-bold wrap-break-word">
                                     {selectedLesson.title}
                                 </h3>

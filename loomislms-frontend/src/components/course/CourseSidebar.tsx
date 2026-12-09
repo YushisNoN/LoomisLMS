@@ -12,28 +12,27 @@ interface Props {
     onToggleModule: (moduleId: string) => void
     onRetryModule: (moduleId: string) => void
     onOpenLesson: (moduleId: string, lesson: Lesson) => void
-    getLessonTypeName: (type: Lesson['type']) => string
     onClose?: () => void
 }
 
 interface ModuleLessonListProps {
+    moduleNumber: number
     lessons: Lesson[] | undefined
     isLoading: boolean
     error: string
     selectedLessonId: string | null
     onRetry: () => void
     onOpenLesson: (lesson: Lesson) => void
-    getLessonTypeName: (type: Lesson['type']) => string
 }
 
 function ModuleLessonList({
+    moduleNumber,
     lessons,
     isLoading,
     error,
     selectedLessonId,
     onRetry,
-    onOpenLesson,
-    getLessonTypeName
+    onOpenLesson
 }: ModuleLessonListProps) {
     if (isLoading) {
         return (
@@ -60,20 +59,21 @@ function ModuleLessonList({
 
     return (
         <ul className="space-y-1">
-            {lessons.map(lesson => (
+            {lessons.map((lesson, lessonIndex) => (
                 <li key={lesson.id}>
                     <button
                         type="button"
                         aria-current={lesson.id === selectedLessonId}
                         onClick={() => onOpenLesson(lesson)}
-                        className="w-full rounded-lg px-2 py-2 text-left text-sm text-gray-300
+                        className="flex w-full items-start gap-2 rounded-lg px-2 py-2
+                            text-left text-sm text-gray-300
                             hover:bg-white/[0.06] aria-current:bg-violet-500/15
                             aria-current:text-violet-200"
                     >
-                        <span className="block wrap-break-word">{lesson.title}</span>
-                        <span className="block text-xs text-gray-400">
-                            {getLessonTypeName(lesson.type)}
+                        <span className="shrink-0 tabular-nums">
+                            {moduleNumber}.{lessonIndex + 1}
                         </span>
+                        <span className="min-w-0 wrap-break-word">{lesson.title}</span>
                     </button>
                 </li>
             ))}
@@ -91,7 +91,6 @@ function CourseSidebar({
     onToggleModule,
     onRetryModule,
     onOpenLesson,
-    getLessonTypeName,
     onClose
 }: Props) {
     const headingId = useId()
@@ -121,8 +120,9 @@ function CourseSidebar({
             )}
 
             <ul className="space-y-2">
-                {modules.map(module => {
+                {modules.map((module, moduleIndex) => {
                     const expanded = expandedModule === module.id
+                    const moduleNumber = moduleIndex + 1
 
                     return (
                         <li key={module.id}>
@@ -134,8 +134,9 @@ function CourseSidebar({
                                     bg-white/[0.03] px-3 py-2 text-left text-sm
                                     hover:bg-white/[0.06]"
                             >
-                                <span className="min-w-0 font-medium wrap-break-word">
-                                    {module.title}
+                                <span className="flex min-w-0 gap-2 font-medium">
+                                    <span className="shrink-0 tabular-nums">{moduleNumber}.</span>
+                                    <span className="min-w-0 wrap-break-word">{module.title}</span>
                                 </span>
                                 <span aria-hidden="true" className="text-violet-300">
                                     {expanded ? '−' : '+'}
@@ -151,13 +152,13 @@ function CourseSidebar({
                                     )}
 
                                     <ModuleLessonList
+                                        moduleNumber={moduleNumber}
                                         lessons={lessons[module.id]}
                                         isLoading={loadingModules[module.id] === true}
                                         error={moduleErrors[module.id] ?? ''}
                                         selectedLessonId={selectedLessonId}
                                         onRetry={() => onRetryModule(module.id)}
                                         onOpenLesson={lesson => onOpenLesson(module.id, lesson)}
-                                        getLessonTypeName={getLessonTypeName}
                                     />
                                 </div>
                             )}
