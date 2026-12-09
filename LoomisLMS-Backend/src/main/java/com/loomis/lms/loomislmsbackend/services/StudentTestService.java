@@ -9,6 +9,7 @@ import com.loomis.lms.loomislmsbackend.entity.LessonTask;
 import com.loomis.lms.loomislmsbackend.entity.QuestionType;
 import com.loomis.lms.loomislmsbackend.entity.TestAnswerOption;
 import com.loomis.lms.loomislmsbackend.entity.TestAttempt;
+import com.loomis.lms.loomislmsbackend.entity.TestAttempt.QuestionResult;
 import com.loomis.lms.loomislmsbackend.entity.TestQuestion;
 import com.loomis.lms.loomislmsbackend.repository.TestAttemptRepository;
 import com.loomis.lms.loomislmsbackend.repository.TestQuestionRepository;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -87,19 +89,17 @@ public class StudentTestService {
             }
         }
 
-        int correctCount = 0;
+        List<QuestionResult> results = new ArrayList<>();
         for (TestQuestion question : questions) {
             Answer answer = answers.remove(question.getId());
-            if (answer != null && isCorrect(question, answer)) {
-                correctCount++;
-            }
+            results.add(gradeQuestion(question, answer));
         }
         if (!answers.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Вопрос не входит в тест");
         }
 
         TestAttempt attempt = new TestAttempt(
-                task, userRepository.getReferenceById(studentId), correctCount, questions.size()
+                task, userRepository.getReferenceById(studentId), results
         );
         return StudentTestResult.from(attemptRepository.save(attempt));
     }
@@ -121,7 +121,18 @@ public class StudentTestService {
         return lesson;
     }
 
-    private boolean isCorrect(TestQuestion question, Answer answer) {
+    private QuestionResult gradeQuestion(TestQuestion question, Answer answer) {
+        List<TestAnswerOption> correctOptions = question.getOptions().stream()
+                .filter(option -> Boolean.TRUE.equals(option.getCorrect()))
+                .toList();
+        List<String> correctAnswers = question.getType() == QuestionType.TEXT
+                ? List.copyOf(question.getAcceptedTextAnswers())
+                : correctOptions.stream().map(TestAnswerOption::getText).toList();
+        boolean correct = answer != null && isCorrect(question, answer, correctOptions);
+        return new QuestionResult(question.getId(), question.getQuestion(), correct, correctAnswers);
+    }
+
+    private boolean isCorrect(TestQuestion question, Answer answer, List<TestAnswerOption> correctOptions) {
         List<UUID> selected = answer.selectedOptionIds() == null
                 ? List.of()
                 : answer.selectedOptionIds();
@@ -153,8 +164,7 @@ public class StudentTestService {
             );
         }
 
-        Set<UUID> correctIds = question.getOptions().stream()
-                .filter(option -> Boolean.TRUE.equals(option.getCorrect()))
+        Set<UUID> correctIds = correctOptions.stream()
                 .map(TestAnswerOption::getId)
                 .collect(Collectors.toSet());
         return !selectedIds.isEmpty() && selectedIds.equals(correctIds);

@@ -2,10 +2,13 @@ package com.loomis.lms.loomislmsbackend.entity;
 
 import jakarta.persistence.*;
 import lombok.Getter;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Entity
@@ -32,17 +35,24 @@ public class TestAttempt {
     @Column(nullable = false)
     private int totalQuestions;
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    private List<QuestionResult> questionResults;
+
     @Column(nullable = false, updatable = false)
     private Instant submittedAt;
 
     protected TestAttempt() {
     }
 
-    public TestAttempt(LessonTask task, User student, int correctCount, int totalQuestions) {
+    public TestAttempt(LessonTask task, User student, List<QuestionResult> questionResults) {
         this.task = task;
         this.student = student;
-        this.correctCount = correctCount;
-        this.totalQuestions = totalQuestions;
+        this.questionResults = List.copyOf(questionResults);
+        this.correctCount = (int) questionResults.stream().filter(QuestionResult::correct).count();
+        this.totalQuestions = questionResults.size();
         this.submittedAt = Instant.now();
+    }
+
+    public record QuestionResult(UUID questionId, String question, boolean correct, List<String> correctAnswers) {
     }
 }

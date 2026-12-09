@@ -20,6 +20,14 @@ interface TestResult {
     attemptId: string
     correctCount: number
     totalQuestions: number
+    questionResults: QuestionResult[]
+}
+
+interface QuestionResult {
+    questionId: string
+    question: string
+    correct: boolean
+    correctAnswers: string[]
 }
 
 type TestState =
@@ -73,6 +81,32 @@ function QuestionFields({ question, disabled }: {
                 ))
             )}
         </fieldset>
+    )
+}
+
+function QuestionReview({ result }: { result: QuestionResult }) {
+    return (
+        <li className="space-y-3 rounded-xl border border-white/10 bg-[#0b0b12] p-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+                <p className="min-w-0 wrap-break-word font-medium">{result.question}</p>
+                <span className={result.correct ? 'text-emerald-300' : 'text-red-300'}>
+                    {result.correct ? 'Верно' : 'Неверно'}
+                </span>
+            </div>
+            <details className="group">
+                <summary className="w-fit cursor-pointer list-none rounded-lg border border-white/10
+                    px-3 py-1.5 text-sm text-violet-200 hover:bg-white/5
+                    focus-visible:outline-violet-400 [&::-webkit-details-marker]:hidden">
+                    <span className="group-open:hidden">Показать ответ</span>
+                    <span className="hidden group-open:inline">Скрыть ответ</span>
+                </summary>
+                <ul className="mt-2 space-y-1 text-sm text-gray-300">
+                    {result.correctAnswers.map((answer, index) => (
+                        <li key={index} className="whitespace-pre-wrap wrap-break-word">{answer}</li>
+                    ))}
+                </ul>
+            </details>
+        </li>
     )
 }
 
@@ -244,6 +278,13 @@ function StudentTest({ courseId, moduleId, lessonId, taskId }: Props) {
                 >
                     Верных ответов — {result.correctCount} из {result.totalQuestions}.
                 </p>
+                {result.questionResults.length > 0 && (
+                    <ul aria-label="Результаты по вопросам" className="space-y-3">
+                        {result.questionResults.map(question => (
+                            <QuestionReview key={question.questionId} result={question} />
+                        ))}
+                    </ul>
+                )}
                 {state.questions.length > 0 && (
                     <Button variant="secondary" onClick={() => {
                         setResult(null)
