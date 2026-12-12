@@ -23,6 +23,7 @@ function App() {
                 <Route element={<ProtectedRoute />}>
                     <Route path="/dashboard" element={<DashboardPage />} />
                     <Route path="/profile" element={<ProfilePage />} />
+                    <Route path="/courses" element={<DashboardPage showCourses />} />
                     <Route path="/courses/:id" element={<StudentCoursePage />} />
                     <Route element={<TeacherRoute />}>
                         <Route path="/teacher" element={<TeacherPage />} />

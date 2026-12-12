@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 
 interface Course {
@@ -284,10 +284,9 @@ function ProfilePage() {
                         ) : (
                             <div className="grid gap-4 md:grid-cols-2">
                                 {courses.map((course) => (
-                                    <button
+                                    <Link
                                         key={course.id}
-                                        type="button"
-                                        onClick={() => navigate(`/courses/${course.id}`)}
+                                        to={`/courses/${course.id}`}
                                         className="
                                             group flex h-full
                                             flex-col rounded-2xl
@@ -349,7 +348,7 @@ function ProfilePage() {
                                                 →
                                             </span>
                                         </div>
-                                    </button>
+                                    </Link>
                                 ))}
                             </div>
                         )}
