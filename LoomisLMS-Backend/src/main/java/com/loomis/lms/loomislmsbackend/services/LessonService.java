@@ -45,7 +45,10 @@ public class LessonService {
 
         int position = lessonRepository
                 .findAllByModule_IdOrderByPositionAsc(moduleId)
-                .size();
+                .stream()
+                .mapToInt(Lesson::getPosition)
+                .max()
+                .orElse(-1) + 1;
 
         lesson.setPosition(position);
 
