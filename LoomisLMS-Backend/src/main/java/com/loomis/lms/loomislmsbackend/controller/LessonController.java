@@ -5,6 +5,7 @@ import com.loomis.lms.loomislmsbackend.dto.LessonOrderRequest;
 import com.loomis.lms.loomislmsbackend.dto.LessonRequest;
 import com.loomis.lms.loomislmsbackend.dto.LessonResponse;
 import com.loomis.lms.loomislmsbackend.services.LessonService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -34,7 +35,7 @@ public class LessonController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public LessonResponse createLesson(@PathVariable UUID courseId, @PathVariable UUID moduleId, @RequestBody LessonRequest request, Authentication authentication) {
+    public LessonResponse createLesson(@PathVariable UUID courseId, @PathVariable UUID moduleId, @Valid @RequestBody LessonRequest request, Authentication authentication) {
         UUID teacherId = UUID.fromString(authentication.getName());
 
         return LessonResponse.from(
@@ -86,7 +87,7 @@ public class LessonController {
     }
 
     @PutMapping("/{lessonId}")
-    public LessonResponse updateLesson(@PathVariable UUID courseId, @PathVariable UUID moduleId, @PathVariable UUID lessonId, @RequestBody LessonRequest request, Authentication authentication) {
+    public LessonResponse updateLesson(@PathVariable UUID courseId, @PathVariable UUID moduleId, @PathVariable UUID lessonId, @Valid @RequestBody LessonRequest request, Authentication authentication) {
         UUID teacherId = UUID.fromString(authentication.getName());
 
         return LessonResponse.from(

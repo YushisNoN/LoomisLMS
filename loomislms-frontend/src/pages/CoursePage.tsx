@@ -1,4 +1,5 @@
 
+import { ArrowDown, ArrowUp } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 
@@ -9,13 +10,10 @@ interface Course {
     createdAt: string
 }
 
-type LessonType = 'LECTURE' | 'TEXT' | 'TEST' | 'CODING_TASK'
 
 interface Lesson {
     id: string
     title: string
-    content: string | null
-    type: LessonType
     position: number
     createdAt: string
 }
@@ -30,13 +28,6 @@ interface Module {
 }
 
 const API_URL = 'http://localhost:8080'
-
-const lessonTypeLabels: Record<LessonType, string> = {
-    LECTURE: 'Лекция',
-    TEXT: 'Текстовая теория',
-    TEST: 'Тест',
-    CODING_TASK: 'Задача на программирование'
-}
 
 function CoursePage() {
     const { id } = useParams()
@@ -54,8 +45,10 @@ function CoursePage() {
     const [creatingModule, setCreatingModule] = useState(false)
 
     const [lessonTitles, setLessonTitles] = useState<Record<string, string>>({})
-    const [lessonTypes, setLessonTypes] = useState<Record<string, LessonType>>({})
-    const [creatingLesson, setCreatingLesson] = useState<string | null>(null)
+    const [lessonAction, setLessonAction] = useState<{
+        moduleId: string
+        type: 'create' | 'delete' | 'move'
+    } | null>(null)
 
     const token = localStorage.getItem('token')
 
@@ -217,12 +210,12 @@ function CoursePage() {
 
         const title = lessonTitles[moduleId]?.trim()
 
-        if (!title) {
+        if (!title || lessonAction) {
             return
         }
 
         try {
-            setCreatingLesson(moduleId)
+            setLessonAction({ moduleId, type: 'create' })
             setError('')
 
             const response = await fetch(
@@ -230,11 +223,7 @@ function CoursePage() {
                 {
                     method: 'POST',
                     headers,
-                    body: JSON.stringify({
-                        title,
-                        content: '',
-                        type: lessonTypes[moduleId] || 'LECTURE'
-                    })
+                    body: JSON.stringify({ title })
                 }
             )
 
@@ -262,16 +251,18 @@ function CoursePage() {
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Ошибка создания урока')
         } finally {
-            setCreatingLesson(null)
+            setLessonAction(null)
         }
     }
 
     async function deleteLesson(moduleId: string, lessonId: string) {
-        if (!window.confirm('Удалить этот урок?')) {
+        if (lessonAction || !window.confirm('Удалить этот урок?')) {
             return
         }
 
         try {
+            setLessonAction({ moduleId, type: 'delete' })
+            setError('')
             const response = await fetch(
                 `${API_URL}/api/courses/${id}/modules/${moduleId}/lessons/${lessonId}`,
                 {
@@ -298,6 +289,49 @@ function CoursePage() {
             )
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Ошибка удаления урока')
+        } finally {
+            setLessonAction(null)
+        }
+    }
+
+    async function moveLesson(module: Module, index: number, direction: -1 | 1) {
+        const target = index + direction
+        if (lessonAction || target < 0 || target >= module.lessons.length) {
+            return
+        }
+
+        const lessons = [...module.lessons]
+        const [lesson] = lessons.splice(index, 1)
+        lessons.splice(target, 0, lesson)
+
+        setLessonAction({ moduleId: module.id, type: 'move' })
+        setError('')
+        try {
+            const response = await fetch(
+                `${API_URL}/api/courses/${id}/modules/${module.id}/lessons/order`,
+                {
+                    method: 'PUT',
+                    headers,
+                    body: JSON.stringify({ lessonIds: lessons.map((item) => item.id) })
+                }
+            )
+
+            if (!response.ok) {
+                throw new Error('Не удалось сохранить порядок уроков')
+            }
+
+            const orderedLessons = lessons.map((item, position) => ({ ...item, position }))
+            setModules((current) =>
+                current.map((item) =>
+                    item.id === module.id
+                        ? { ...item, lessons: orderedLessons }
+                        : item
+                )
+            )
+        } catch {
+            setError('Не удалось сохранить порядок уроков. Обновите страницу и попробуйте ещё раз.')
+        } finally {
+            setLessonAction(null)
         }
     }
 
@@ -377,6 +411,9 @@ function CoursePage() {
                 <div className="space-y-4">
                     {modules.map((module, index) => {
                         const expanded = expandedModules.includes(module.id)
+                        const lessonActionPending = lessonAction !== null
+                        const creatingLesson =
+                            lessonAction?.type === 'create' && lessonAction.moduleId === module.id
 
                         return (
                             <div
@@ -459,15 +496,37 @@ function CoursePage() {
                                                             {lesson.title}
                                                         </button>
 
-                                                        <span className="hidden rounded-md bg-white/5 px-2 py-1 text-xs text-gray-400 sm:inline">
-                                                            {lessonTypeLabels[lesson.type]}
-                                                        </span>
-
+                                                        <div className="flex shrink-0 items-center gap-1">
+                                                            <button
+                                                                type="button"
+                                                                title="Переместить вверх"
+                                                                aria-label={`Переместить урок «${lesson.title}» вверх`}
+                                                                disabled={lessonActionPending || lessonIndex === 0}
+                                                                onClick={() => moveLesson(module, lessonIndex, -1)}
+                                                                className="rounded-lg p-2 text-gray-400 hover:bg-white/5 disabled:opacity-40"
+                                                            >
+                                                                <ArrowUp aria-hidden="true" size={16} />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                title="Переместить вниз"
+                                                                aria-label={`Переместить урок «${lesson.title}» вниз`}
+                                                                disabled={
+                                                                    lessonActionPending ||
+                                                                    lessonIndex === module.lessons.length - 1
+                                                                }
+                                                                onClick={() => moveLesson(module, lessonIndex, 1)}
+                                                                className="rounded-lg p-2 text-gray-400 hover:bg-white/5 disabled:opacity-40"
+                                                            >
+                                                                <ArrowDown aria-hidden="true" size={16} />
+                                                            </button>
+                                                        </div>
                                                         <button
                                                             onClick={() =>
                                                                 deleteLesson(module.id, lesson.id)
                                                             }
-                                                            className="rounded-lg px-2 py-1 text-xs text-red-400 hover:bg-red-500/10"
+                                                            disabled={lessonActionPending}
+                                                            className="rounded-lg px-2 py-1 text-xs text-red-400 hover:bg-red-500/10 disabled:opacity-40"
                                                         >
                                                             Удалить
                                                         </button>
@@ -493,32 +552,17 @@ function CoursePage() {
                                                             [module.id]: e.target.value
                                                         }))
                                                     }
+                                                    maxLength={150}
                                                     placeholder="Название урока"
                                                     className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#0b0b12] px-4 py-2.5 text-sm outline-none focus:border-violet-500"
                                                 />
 
-                                                <select
-                                                    value={lessonTypes[module.id] || 'LECTURE'}
-                                                    onChange={(e) =>
-                                                        setLessonTypes((current) => ({
-                                                            ...current,
-                                                            [module.id]: e.target.value as LessonType
-                                                        }))
-                                                    }
-                                                    className="rounded-xl border border-white/10 bg-[#0b0b12] px-3 py-2.5 text-sm outline-none focus:border-violet-500"
-                                                >
-                                                    <option value="LECTURE">Лекция</option>
-                                                    <option value="TEXT">Текстовая теория</option>
-                                                    <option value="TEST">Тест</option>
-                                                    <option value="CODING_TASK">Задача на программирование</option>
-                                                </select>
-
                                                 <button
                                                     type="submit"
-                                                    disabled={creatingLesson === module.id}
+                                                    disabled={lessonActionPending}
                                                     className="rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-medium hover:bg-violet-500 disabled:opacity-50"
                                                 >
-                                                    {creatingLesson === module.id ? 'Создание...' : 'Добавить'}
+                                                    {creatingLesson ? 'Создание...' : 'Добавить'}
                                                 </button>
                                             </div>
                                         </form>

@@ -9,9 +9,9 @@ import DashboardPage from '../pages/DashboardPage'
 import TeacherPage from '../pages/TeacherPage'
 import CoursePage from '../pages/CoursePage'
 import LessonPage from '../pages/LessonPage'
-import TestEditorPage from '../pages/TestEditorPage'
 import MarkdownTestPage from '../pages/MarkdownTestPage'
 import StudentCoursePage from '../pages/StudentCoursePage'
+import ProfilePage from '../pages/ProfilePage'
 
 function App() {
     return (
@@ -22,6 +22,8 @@ function App() {
 
                 <Route element={<ProtectedRoute />}>
                     <Route path="/dashboard" element={<DashboardPage />} />
+                    <Route path="/profile" element={<ProfilePage />} />
+                    <Route path="/courses" element={<DashboardPage showCourses />} />
                     <Route path="/courses/:id" element={<StudentCoursePage />} />
                     <Route element={<TeacherRoute />}>
                         <Route path="/teacher" element={<TeacherPage />} />
@@ -31,11 +33,6 @@ function App() {
                         <Route
                             path="/teacher/courses/:id/modules/:moduleId/lessons/:lessonId"
                             element={<LessonPage />}
-                        />
-
-                        <Route
-                            path="/teacher/courses/:id/modules/:moduleId/lessons/:lessonId/test"
-                            element={<TestEditorPage />}
                         />
                     </Route>
                     <Route path="/markdown-test" element={<MarkdownTestPage />} />

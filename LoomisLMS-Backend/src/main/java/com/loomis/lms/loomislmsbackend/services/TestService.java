@@ -21,23 +21,22 @@ public class TestService {
     private TestQuestionRepository questionRepository;
 
     @Autowired
-    private LessonRepository lessonRepository;
+    private LessonService lessonService;
 
     @Autowired
-    private ModuleRepository moduleRepository;
+    private LessonTaskService taskService;
 
-    @Autowired
-    private CourseRepository courseRepository;
+    public List<TestQuestion> getQuestions(UUID courseId, UUID moduleId, UUID lessonId, UUID taskId, UUID teacherId) {
+        Lesson lesson = lessonService.getLesson(courseId, moduleId, lessonId, teacherId);
+        LessonTask task = taskService.requireTest(lesson, taskId);
 
-    public List<TestQuestion> getQuestions(UUID courseId, UUID moduleId, UUID lessonId, UUID teacherId) {
-        checkLessonOwnership(courseId, moduleId, lessonId, teacherId);
-
-        return questionRepository.findAllByLesson_IdOrderByPositionAsc(lessonId);
+        return questionRepository.findAllByTaskOrderByPositionAsc(task);
     }
 
     @Transactional
-    public TestQuestion createQuestion(UUID courseId, UUID moduleId, UUID lessonId, TestQuestionRequest request, UUID teacherId) {
-        Lesson lesson = checkLessonOwnership(courseId, moduleId, lessonId, teacherId);
+    public TestQuestion createQuestion(UUID courseId, UUID moduleId, UUID lessonId, UUID taskId, TestQuestionRequest request, UUID teacherId) {
+        Lesson lesson = lessonService.getLesson(courseId, moduleId, lessonId, teacherId);
+        LessonTask task = taskService.requireTest(lesson, taskId);
 
         validateRequest(request);
 
@@ -46,10 +45,10 @@ public class TestService {
         question.setQuestion(request.question().trim());
         question.setType(request.type());
         question.setExplanation(request.explanation());
-        question.setLesson(lesson);
+        question.setTask(task);
 
         int position = questionRepository
-                .findAllByLesson_IdOrderByPositionAsc(lessonId)
+                .findAllByTaskOrderByPositionAsc(task)
                 .size();
 
         question.setPosition(position);
@@ -60,12 +59,13 @@ public class TestService {
     }
 
     @Transactional
-    public TestQuestion updateQuestion(UUID courseId, UUID moduleId, UUID lessonId, UUID questionId, TestQuestionRequest request, UUID teacherId) {
-        checkLessonOwnership(courseId, moduleId, lessonId, teacherId);
+    public TestQuestion updateQuestion(UUID courseId, UUID moduleId, UUID lessonId, UUID taskId, UUID questionId, TestQuestionRequest request, UUID teacherId) {
+        Lesson lesson = lessonService.getLesson(courseId, moduleId, lessonId, teacherId);
+        LessonTask task = taskService.requireTest(lesson, taskId);
 
         validateRequest(request);
 
-        TestQuestion question = findQuestion(lessonId, questionId);
+        TestQuestion question = findQuestion(task, questionId);
 
         question.setQuestion(request.question().trim());
         question.setType(request.type());
@@ -79,17 +79,18 @@ public class TestService {
         return questionRepository.save(question);
     }
 
-    public void deleteQuestion(UUID courseId, UUID moduleId, UUID lessonId, UUID questionId, UUID teacherId) {
-        checkLessonOwnership(courseId, moduleId, lessonId, teacherId);
+    public void deleteQuestion(UUID courseId, UUID moduleId, UUID lessonId, UUID taskId, UUID questionId, UUID teacherId) {
+        Lesson lesson = lessonService.getLesson(courseId, moduleId, lessonId, teacherId);
+        LessonTask task = taskService.requireTest(lesson, taskId);
 
-        TestQuestion question = findQuestion(lessonId, questionId);
+        TestQuestion question = findQuestion(task, questionId);
 
         questionRepository.delete(question);
     }
 
     private void updateAnswers(TestQuestion question, TestQuestionRequest request) {
         if (request.type() == QuestionType.TEXT) {
-            question.setAcceptedTextAnswers(
+            question.getAcceptedTextAnswers().addAll(
                     request.acceptedTextAnswers() == null
                             ? List.of()
                             : request.acceptedTextAnswers().stream()
@@ -180,37 +181,8 @@ public class TestService {
         }
     }
 
-    private Lesson checkLessonOwnership(UUID courseId, UUID moduleId, UUID lessonId, UUID teacherId) {
-        courseRepository.findByIdAndTeacher_Id(courseId, teacherId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Курс не найден"
-                ));
-
-        moduleRepository.findByIdAndCourse_Id(moduleId, courseId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Модуль не найден"
-                ));
-
-        Lesson lesson = lessonRepository.findByIdAndModule_Id(lessonId, moduleId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Урок не найден"
-                ));
-
-        if (lesson.getType() != LessonType.TEST) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Вопросы можно добавлять только в тест"
-            );
-        }
-
-        return lesson;
-    }
-
-    private TestQuestion findQuestion(UUID lessonId, UUID questionId) {
-        return questionRepository.findByIdAndLesson_Id(questionId, lessonId)
+    private TestQuestion findQuestion(LessonTask task, UUID questionId) {
+        return questionRepository.findByIdAndTask(questionId, task)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Вопрос не найден"

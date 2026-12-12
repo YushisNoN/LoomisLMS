@@ -1,9 +1,10 @@
 package com.loomis.lms.loomislmsbackend.dto;
 
-import com.loomis.lms.loomislmsbackend.entity.LessonType;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 public record LessonRequest(
-        String title,
-        String content,
-        LessonType type
+        @NotBlank(message = "Название урока не может быть пустым")
+        @Size(max = 150, message = "Название урока слишком длинное")
+        String title
 ) {}

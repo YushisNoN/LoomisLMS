@@ -3,12 +3,15 @@ package com.loomis.lms.loomislmsbackend.controller;
 import com.loomis.lms.loomislmsbackend.dto.CourseRequest;
 import com.loomis.lms.loomislmsbackend.dto.CourseResponse;
 import com.loomis.lms.loomislmsbackend.services.CourseService;
+import com.loomis.lms.loomislmsbackend.services.EnrollmentService;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.UUID;
@@ -19,6 +22,9 @@ public class CourseController {
 
     @Autowired
     private CourseService courseService;
+
+    @Autowired
+    private EnrollmentService enrollmentService;
 
     @GetMapping
     public List<CourseResponse> getPublishedCourses() {
@@ -39,6 +45,17 @@ public class CourseController {
         requireStudent(authentication);
 
         return courseService.getPublishedCourse(id);
+    }
+
+    @PostMapping("/{id}/enroll")
+    public ResponseEntity<Void> enroll(@PathVariable UUID id, Authentication authentication) {
+        requireStudent(authentication);
+        try {
+            enrollmentService.enroll(UUID.fromString(authentication.getName()), id);
+            return ResponseEntity.noContent().build();
+        } catch (ResponseStatusException error) {
+            return ResponseEntity.status(error.getStatusCode()).build();
+        }
     }
 
 

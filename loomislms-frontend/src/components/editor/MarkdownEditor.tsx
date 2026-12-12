@@ -7,6 +7,7 @@ type EditorMode = 'edit' | 'preview' | 'split'
 interface MarkdownEditorProps {
     value: string
     onChange: (value: string) => void
+    title?: string
     placeholder?: string
     minHeight?: number
 }
@@ -14,6 +15,7 @@ interface MarkdownEditorProps {
 function MarkdownEditor({
                             value,
                             onChange,
+                            title = 'Редактор материала',
                             placeholder = 'Начни писать материал...',
                             minHeight = 500,
                         }: MarkdownEditorProps) {
@@ -117,7 +119,7 @@ function MarkdownEditor({
 
                 <div>
                     <h2 className="font-semibold text-white">
-                        Редактор материала
+                        {title}
                     </h2>
 
                     <p className="mt-1 text-xs text-gray-500">
@@ -264,6 +266,7 @@ function MarkdownEditor({
 
                         <textarea
                             ref={textareaRef}
+                            aria-label={title}
                             value={value}
                             onChange={e => onChange(e.target.value)}
                             placeholder={placeholder}

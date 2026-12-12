@@ -1,8 +1,9 @@
 package com.loomis.lms.loomislmsbackend.entity;
 
-public enum LessonType {
-    LECTURE,
-    TEXT,
+public enum LessonTaskType {
+    THEORY,
+    VIDEO,
+    PRESENTATION,
     TEST,
     CODING_TASK
 }

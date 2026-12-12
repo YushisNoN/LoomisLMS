@@ -27,6 +27,8 @@ function VideoPlayer({ src }: Props) {
     const [playbackRate, setPlaybackRate] = useState(1)
     const [volume, setVolume] = useState(1)
     const [muted, setMuted] = useState(false)
+    const [failedVideoUrl, setFailedVideoUrl] = useState<string | null>(null)
+    const playbackError = blobUrl !== null && blobUrl === failedVideoUrl
 
     useEffect(() => {
         const video = videoRef.current
@@ -90,10 +92,10 @@ function VideoPlayer({ src }: Props) {
         )
     }
 
-    if (error || !blobUrl) {
+    if (error || !blobUrl || playbackError) {
         return (
             <div className="flex aspect-video items-center justify-center rounded-2xl bg-[#090910] text-red-400">
-                {error || 'Видео недоступно'}
+                {error || (playbackError ? 'Браузер не смог воспроизвести видео' : 'Видео недоступно')}
             </div>
         )
     }
@@ -115,6 +117,7 @@ function VideoPlayer({ src }: Props) {
                 onPlay={() => setPlaying(true)}
                 onPause={() => setPlaying(false)}
                 onEnded={() => setPlaying(false)}
+                onError={() => setFailedVideoUrl(blobUrl)}
             />
 
             <div className="space-y-3 p-4">

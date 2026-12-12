@@ -39,17 +39,16 @@ public class LessonService {
     public Lesson createLesson(UUID courseId, UUID moduleId, LessonRequest request, UUID teacherId) {
         Module module = checkModuleOwnership(courseId, moduleId, teacherId);
 
-        validateRequest(request);
-
         Lesson lesson = new Lesson();
-        lesson.setTitle(request.title().trim());
-        lesson.setContent(request.content());
-        lesson.setType(request.type());
+        lesson.setTitle(request.title().strip());
         lesson.setModule(module);
 
         int position = lessonRepository
                 .findAllByModule_IdOrderByPositionAsc(moduleId)
-                .size();
+                .stream()
+                .mapToInt(Lesson::getPosition)
+                .max()
+                .orElse(-1) + 1;
 
         lesson.setPosition(position);
 
@@ -97,14 +96,9 @@ public class LessonService {
     public Lesson updateLesson(UUID courseId, UUID moduleId, UUID lessonId, LessonRequest request, UUID teacherId) {
         checkModuleOwnership(courseId, moduleId, teacherId);
 
-        validateRequest(request);
-
         Lesson lesson = findLesson(moduleId, lessonId);
 
-        lesson.setTitle(request.title().trim());
-        lesson.setContent(request.content());
-        lesson.setType(request.type());
-
+        lesson.setTitle(request.title().strip());
         return lessonRepository.save(lesson);
     }
 
@@ -128,22 +122,6 @@ public class LessonService {
                         HttpStatus.NOT_FOUND,
                         "Урок не найден"
                 ));
-    }
-
-    private void validateRequest(LessonRequest request) {
-        if (request.title() == null || request.title().isBlank()) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Название урока не может быть пустым"
-            );
-        }
-
-        if (request.type() == null) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Необходимо указать тип урока"
-            );
-        }
     }
 
     public List<Lesson> getPublishedModuleLessons(UUID courseId, UUID moduleId) {

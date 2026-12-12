@@ -1,5 +1,7 @@
 package com.loomis.lms.loomislmsbackend.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -23,13 +25,6 @@ public class Lesson {
     @Column(nullable = false, length = 150)
     private String title;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private LessonType type;
-
-    @Column(columnDefinition = "TEXT")
-    private String content;
-
     @Column(nullable = false)
     private Integer position = 0;
 
@@ -45,17 +40,8 @@ public class Lesson {
             cascade = CascadeType.ALL,
             orphanRemoval = true
     )
-    @OrderBy("position ASC")
-    private List<TestQuestion> questions = new ArrayList<>();
-
-    @OneToMany(
-            mappedBy = "lesson",
-            cascade = CascadeType.ALL,
-            orphanRemoval = true
-    )
-    @OrderBy("position ASC")
-    private List<LessonBlock> blocks = new ArrayList<>();
-
+    @JsonIgnore
+    private List<LessonTask> tasks = new ArrayList<>();
 
     @PrePersist
     protected void onCreate() {

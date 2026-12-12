@@ -1,9 +1,16 @@
+import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../../context/AuthContext.tsx'
+
 interface HeaderProps {
     title: string
     subtitle?: string
 }
 
+
 function Header({ title, subtitle }: HeaderProps) {
+    const navigate = useNavigate()
+    const { user } = useAuth()
+
     return (
         <header className="
             flex
@@ -38,20 +45,20 @@ function Header({ title, subtitle }: HeaderProps) {
                     Уведомления
                 </button>
 
-                <div className="
-                    flex
-                    h-9
-                    w-9
-                    items-center
-                    justify-center
-                    rounded-full
-                    bg-primary-muted
-                    text-sm
-                    font-semibold
-                    text-primary
-                ">
-                    U
-                </div>
+                <button
+                    type="button"
+                    onClick={() => navigate('/profile')}
+                    aria-label="Открыть профиль"
+                    title="Мой профиль"
+                    className="
+        flex h-9 w-9 items-center justify-center
+        rounded-full bg-primary-muted
+        text-sm font-semibold text-primary
+        transition hover:bg-surface-hover
+    "
+                >
+                    {user?.name?.[0]?.toUpperCase() ?? 'U'}
+                </button>
             </div>
         </header>
     )
