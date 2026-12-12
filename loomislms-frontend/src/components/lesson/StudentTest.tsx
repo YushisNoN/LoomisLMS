@@ -7,6 +7,7 @@ interface Props {
     moduleId: string
     lessonId: string
     taskId: string
+    preview: boolean
 }
 
 interface StudentQuestion {
@@ -17,7 +18,7 @@ interface StudentQuestion {
 }
 
 interface TestResult {
-    attemptId: string
+    attemptId: string | null
     correctCount: number
     totalQuestions: number
     questionResults: QuestionResult[]
@@ -110,7 +111,7 @@ function QuestionReview({ result }: { result: QuestionResult }) {
     )
 }
 
-function StudentTest({ courseId, moduleId, lessonId, taskId }: Props) {
+function StudentTest({ courseId, moduleId, lessonId, taskId, preview }: Props) {
     const courseUrl = `http://localhost:8080/api/courses/${courseId}`
     const lessonUrl = `${courseUrl}/modules/${moduleId}/lessons/${lessonId}`
     const testUrl = `${lessonUrl}/tasks/${taskId}/questions/student`
@@ -145,14 +146,14 @@ function StudentTest({ courseId, moduleId, lessonId, taskId }: Props) {
                 })
 
                 if (signal.aborted) return
-                if (response.status === 403) {
+                if (response.status === 403 && !preview) {
                     setState({ status: 'enrollment', isEnrolling: false })
                     return
                 }
                 if (!response.ok) throw new Error('Не удалось загрузить вопросы')
 
                 const questions: StudentQuestion[] = await response.json()
-                const savedResult = await loadLatestResult().catch(() => undefined)
+                const savedResult = preview ? null : await loadLatestResult().catch(() => undefined)
                 if (!signal.aborted) {
                     setResult(savedResult ?? null)
                     setState({
@@ -168,7 +169,7 @@ function StudentTest({ courseId, moduleId, lessonId, taskId }: Props) {
 
         void loadQuestions()
         return () => controller.abort()
-    }, [testUrl, attemptsUrl, loadAttempt])
+    }, [testUrl, attemptsUrl, loadAttempt, preview])
 
     useEffect(() => {
         if (submitStatus === 'saved') resultElement.current?.focus()
@@ -222,7 +223,7 @@ function StudentTest({ courseId, moduleId, lessonId, taskId }: Props) {
 
         setSubmitStatus('sending')
         try {
-            const response = await fetch(attemptsUrl, {
+            const response = await fetch(preview ? `${testUrl}/preview` : attemptsUrl, {
                 method: 'POST',
                 headers: { ...authHeaders(), 'Content-Type': 'application/json' },
                 body: JSON.stringify({ answers }),
@@ -230,9 +231,9 @@ function StudentTest({ courseId, moduleId, lessonId, taskId }: Props) {
             })
             if (!response.ok) throw new Error('Не удалось отправить ответы')
 
-            const savedResult: TestResult = await response.json()
+            const testResult: TestResult = await response.json()
             if (!signal.aborted) {
-                setResult(savedResult)
+                setResult(testResult)
                 setSubmitStatus('saved')
             }
         } catch {

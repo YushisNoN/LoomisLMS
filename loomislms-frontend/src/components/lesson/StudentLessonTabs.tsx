@@ -9,9 +9,10 @@ interface Props {
     courseId: string
     moduleId: string
     lessonId: string
+    preview: boolean
 }
 
-function StudentLessonTabs({ courseId, moduleId, lessonId }: Props) {
+function StudentLessonTabs({ courseId, moduleId, lessonId, preview }: Props) {
     const [tasks, setTasks] = useState<LessonTask[]>([])
     const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
     const [loadAttempt, setLoadAttempt] = useState(0)
@@ -22,10 +23,11 @@ function StudentLessonTabs({ courseId, moduleId, lessonId }: Props) {
         const controller = new AbortController()
         const courseUrl = `http://localhost:8080/api/courses/${courseId}`
         const lessonUrl = `${courseUrl}/modules/${moduleId}/lessons/${lessonId}`
+        const tasksUrl = preview ? `${lessonUrl}/tasks` : `${lessonUrl}/tasks/student`
 
         async function loadTasks() {
             try {
-                const response = await fetch(`${lessonUrl}/tasks/student`, {
+                const response = await fetch(tasksUrl, {
                     headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
                     signal: controller.signal,
                 })
@@ -42,7 +44,7 @@ function StudentLessonTabs({ courseId, moduleId, lessonId }: Props) {
 
         void loadTasks()
         return () => controller.abort()
-    }, [courseId, moduleId, lessonId, loadAttempt])
+    }, [courseId, moduleId, lessonId, loadAttempt, preview])
 
     function selectTask(taskId: string) {
         const currentId = activeTask?.id
@@ -121,7 +123,7 @@ function StudentLessonTabs({ courseId, moduleId, lessonId }: Props) {
             )}
             {tasks.filter(task => task.type === 'CODING_TASK' && (openedTasks.includes(task.id) || activeTask?.id === task.id)).map(task => (
                 <div key={task.id} hidden={task.id !== activeTask?.id}>
-                    <StudentCodingTask statement={task.statement} languages={task.languages} />
+                    <StudentCodingTask statement={task.statement} languages={task.languages} preview={preview} />
                 </div>
             ))}
             {tasks.filter(task => task.type === 'TEST' && (openedTasks.includes(task.id) || activeTask?.id === task.id)).map(task => (
@@ -131,6 +133,7 @@ function StudentLessonTabs({ courseId, moduleId, lessonId }: Props) {
                         moduleId={moduleId}
                         lessonId={lessonId}
                         taskId={task.id}
+                        preview={preview}
                     />
                 </div>
             ))}

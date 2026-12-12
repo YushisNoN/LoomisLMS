@@ -33,9 +33,28 @@ public class StudentTestController {
             @PathVariable UUID taskId,
             Authentication authentication
     ) {
+        if (isTeacher(authentication)) {
+            UUID teacherId = UUID.fromString(authentication.getName());
+            return studentTestService.previewQuestions(courseId, moduleId, lessonId, taskId, teacherId);
+        }
+
         return studentTestService.getQuestions(
                 courseId, moduleId, lessonId, taskId, requireStudent(authentication)
         );
+    }
+
+    @PostMapping("/preview")
+    public StudentTestResult submitPreview(
+            @PathVariable UUID courseId, @PathVariable UUID moduleId, @PathVariable UUID lessonId,
+            @PathVariable UUID taskId,
+            @Valid @RequestBody StudentTestSubmissionRequest request, Authentication authentication
+    ) {
+        if (!isTeacher(authentication)) {
+            throw new AccessDeniedException("Недостаточно прав");
+        }
+
+        UUID teacherId = UUID.fromString(authentication.getName());
+        return studentTestService.submitPreview(courseId, moduleId, lessonId, taskId, teacherId, request);
     }
 
     @PostMapping("/attempts")
@@ -73,5 +92,10 @@ public class StudentTestController {
             throw new AccessDeniedException("Недостаточно прав");
         }
         return UUID.fromString(authentication.getName());
+    }
+
+    private boolean isTeacher(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_TEACHER"));
     }
 }

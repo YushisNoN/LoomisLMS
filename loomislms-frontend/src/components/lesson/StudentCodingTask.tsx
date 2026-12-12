@@ -8,9 +8,10 @@ import type { ProgrammingLanguage } from './lessonTasks'
 interface Props {
     statement: string | null
     languages: ProgrammingLanguage[]
+    preview: boolean
 }
 
-function StudentCodingTask({ statement, languages }: Props) {
+function StudentCodingTask({ statement, languages, preview }: Props) {
     const [sourceFile, setSourceFile] = useState<File | null>(null)
     const [dragging, setDragging] = useState(false)
     const fileInput = useRef<HTMLInputElement>(null)
@@ -62,7 +63,7 @@ function StudentCodingTask({ statement, languages }: Props) {
                             >
                                 <Paperclip aria-hidden="true" className="size-4" />
                             </Button>
-                            <Button type="submit" size="sm" className="min-h-9" disabled={!languages.length}>
+                            <Button type="submit" size="sm" className="min-h-9" disabled={preview || !languages.length}>
                                 {sourceFile ? 'Отправить файл на проверку' : 'Отправить на проверку'}
                             </Button>
                         </div>

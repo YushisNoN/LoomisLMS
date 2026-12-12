@@ -5,6 +5,7 @@ import Button from '../components/ui/Button'
 import StudentLessonTabs from '../components/lesson/StudentLessonTabs'
 import CourseNavigation from '../components/course/CourseNavigation'
 import type { Lesson, Module } from '../components/course/courseTypes'
+import { useAuth } from '../context/AuthContext'
 
 interface Course {
     id: string
@@ -16,12 +17,17 @@ type SelectedLesson = Lesson & { moduleId: string }
 
 function StudentCoursePage() {
     const { id = '' } = useParams()
-    return <StudentCourse key={id} courseId={id} />
+    const { user } = useAuth()
+
+    const preview = user?.role === 'TEACHER'
+    return <StudentCourse key={`${id}:${preview}`} courseId={id} preview={preview} />
 }
 
-function StudentCourse({ courseId }: { courseId: string }) {
+function StudentCourse({ courseId, preview }: { courseId: string; preview: boolean }) {
     const navigate = useNavigate()
     const courseUrl = `http://localhost:8080/api/courses/${courseId}`
+
+    const viewSuffix = preview ? '' : '/student'
 
     const [course, setCourse] = useState<Course | null>(null)
     const [modules, setModules] = useState<Module[]>([])
@@ -53,7 +59,7 @@ function StudentCourse({ courseId }: { courseId: string }) {
         async function fetchLessons() {
             try {
                 const token = localStorage.getItem('token')
-                const url = `${courseUrl}/modules/${moduleId}/lessons/student`
+                const url = `${courseUrl}/modules/${moduleId}/lessons${viewSuffix}`
                 const response = await fetch(url, {
                     headers: { Authorization: `Bearer ${token}` },
                     signal,
@@ -85,7 +91,7 @@ function StudentCourse({ courseId }: { courseId: string }) {
         const request = fetchLessons()
         requests.set(moduleId, request)
         return request
-    }, [courseUrl])
+    }, [courseUrl, viewSuffix])
 
     const openLesson = useCallback((moduleId: string, lesson: Lesson) => {
         setSelectedLesson({ ...lesson, moduleId })
@@ -125,8 +131,8 @@ function StudentCourse({ courseId }: { courseId: string }) {
                 const token = localStorage.getItem('token')
                 const headers = { Authorization: `Bearer ${token}` }
                 const [courseResponse, modulesResponse] = await Promise.all([
-                    fetch(`${courseUrl}/student`, { headers, signal }),
-                    fetch(`${courseUrl}/modules/student`, { headers, signal }),
+                    fetch(`${courseUrl}${viewSuffix}`, { headers, signal }),
+                    fetch(`${courseUrl}/modules${viewSuffix}`, { headers, signal }),
                 ])
 
                 if (!courseResponse.ok || !modulesResponse.ok) {
@@ -155,7 +161,7 @@ function StudentCourse({ courseId }: { courseId: string }) {
             controller.abort()
             requests.clear()
         }
-    }, [courseUrl, courseLoadAttempt, loadModuleLessons, openLesson])
+    }, [courseUrl, courseLoadAttempt, loadModuleLessons, openLesson, viewSuffix])
 
     function toggleModule(moduleId: string) {
         manualSelection.current = true
@@ -228,7 +234,7 @@ function StudentCourse({ courseId }: { courseId: string }) {
                         </h1>
 
                         <p className="text-xs text-gray-500">
-                            Обучение
+                            {preview ? 'Предпросмотр курса' : 'Обучение'}
                         </p>
                     </div>
 
@@ -277,6 +283,7 @@ function StudentCourse({ courseId }: { courseId: string }) {
                                 courseId={courseId}
                                 moduleId={selectedLesson.moduleId}
                                 lessonId={selectedLesson.id}
+                                preview={preview}
                             />
                         </section>
                     ) : (

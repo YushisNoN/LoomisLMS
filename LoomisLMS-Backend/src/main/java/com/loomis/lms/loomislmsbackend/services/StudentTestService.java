@@ -60,6 +60,18 @@ public class StudentTestService {
             UUID courseId, UUID moduleId, UUID lessonId, UUID taskId, UUID studentId
     ) {
         Lesson lesson = requireEnrolledLesson(courseId, moduleId, lessonId, studentId);
+        return readQuestions(lesson, taskId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<StudentTestQuestionResponse> previewQuestions(
+            UUID courseId, UUID moduleId, UUID lessonId, UUID taskId, UUID teacherId
+    ) {
+        Lesson lesson = lessonService.getLesson(courseId, moduleId, lessonId, teacherId);
+        return readQuestions(lesson, taskId);
+    }
+
+    private List<StudentTestQuestionResponse> readQuestions(Lesson lesson, UUID taskId) {
         LessonTask task = taskService.requireTest(lesson, taskId);
         return questionRepository.findAllByTaskOrderByPositionAsc(task)
                 .stream()
@@ -74,6 +86,22 @@ public class StudentTestService {
     ) {
         Lesson lesson = requireEnrolledLesson(courseId, moduleId, lessonId, studentId);
         LessonTask task = taskService.requireTest(lesson, taskId);
+        List<QuestionResult> results = gradeAnswers(task, request.answers());
+        TestAttempt attempt = new TestAttempt(task, userRepository.getReferenceById(studentId), results);
+        return StudentTestResult.from(attemptRepository.save(attempt));
+    }
+
+    @Transactional(readOnly = true)
+    public StudentTestResult submitPreview(
+            UUID courseId, UUID moduleId, UUID lessonId, UUID taskId, UUID teacherId,
+            StudentTestSubmissionRequest request
+    ) {
+        Lesson lesson = lessonService.getLesson(courseId, moduleId, lessonId, teacherId);
+        LessonTask task = taskService.requireTest(lesson, taskId);
+        return StudentTestResult.preview(gradeAnswers(task, request.answers()));
+    }
+
+    private List<QuestionResult> gradeAnswers(LessonTask task, List<Answer> submittedAnswers) {
         List<TestQuestion> questions =
                 questionRepository.findAllByTaskOrderByPositionAsc(task);
         if (questions.isEmpty()) {
@@ -81,7 +109,7 @@ public class StudentTestService {
         }
 
         Map<UUID, Answer> answers = new HashMap<>();
-        for (Answer answer : request.answers()) {
+        for (Answer answer : submittedAnswers) {
             if (answers.putIfAbsent(answer.questionId(), answer) != null) {
                 throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST, "Ответ на вопрос повторяется"
@@ -98,10 +126,7 @@ public class StudentTestService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Вопрос не входит в тест");
         }
 
-        TestAttempt attempt = new TestAttempt(
-                task, userRepository.getReferenceById(studentId), results
-        );
-        return StudentTestResult.from(attemptRepository.save(attempt));
+        return results;
     }
 
     @Transactional(readOnly = true)

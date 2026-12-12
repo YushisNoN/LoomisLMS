@@ -16,4 +16,9 @@ public record StudentTestResult(
                 attempt.getQuestionResults() == null ? List.of() : attempt.getQuestionResults()
         );
     }
+
+    public static StudentTestResult preview(List<QuestionResult> results) {
+        int correctCount = (int) results.stream().filter(QuestionResult::correct).count();
+        return new StudentTestResult(null, correctCount, results.size(), results);
+    }
 }
