@@ -2,6 +2,7 @@ package com.loomis.lms.loomislmsbackend.entity;
 
 import jakarta.persistence.*;
 import lombok.Getter;
+import lombok.Setter;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
@@ -37,8 +38,12 @@ public class LessonTask {
     private String statement;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "video_file_id")
-    private LessonFile videoFile;
+    @JoinColumn(name = "media_file_id")
+    private LessonFile mediaFile;
+
+    @Setter
+    @Column(nullable = false)
+    private Integer position;
 
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
@@ -54,17 +59,23 @@ public class LessonTask {
     @Column(name = "language_id", nullable = false, length = 30)
     private final Set<String> languageIds = new HashSet<>();
 
+    public void editContent(String title, String statement, LessonFile mediaFile) {
+        this.title = title;
+        this.statement = statement;
+        this.mediaFile = mediaFile;
+    }
+
     protected LessonTask() {
     }
 
     public LessonTask(
-            Lesson lesson, String title, LessonTaskType type, String statement, LessonFile videoFile
+            Lesson lesson, String title, LessonTaskType type, String statement, LessonFile mediaFile
     ) {
         this.lesson = lesson;
         this.title = title;
         this.type = type;
         this.statement = statement;
-        this.videoFile = videoFile;
+        this.mediaFile = mediaFile;
         this.createdAt = Instant.now();
     }
 }

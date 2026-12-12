@@ -2,8 +2,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import Button from '../components/ui/Button'
-import LessonBlockRenderer from '../components/lesson/LessonBlockRender'
-import type { LessonBlock } from '../components/lesson/LessonBlockRender'
 import StudentLessonTabs from '../components/lesson/StudentLessonTabs'
 import CourseNavigation from '../components/course/CourseNavigation'
 import type { Lesson, Module } from '../components/course/courseTypes'
@@ -37,15 +35,11 @@ function StudentCourse({ courseId }: { courseId: string }) {
     const [moduleErrors, setModuleErrors] = useState<Record<string, string>>({})
 
     const [selectedLesson, setSelectedLesson] = useState<SelectedLesson | null>(null)
-    const [lessonBlocks, setLessonBlocks] = useState<LessonBlock[]>([])
-    const [loadingBlocks, setLoadingBlocks] = useState(false)
-    const [lessonError, setLessonError] = useState('')
     const [initialLessonStatus, setInitialLessonStatus] =
         useState<'loading' | 'empty' | null>('loading')
 
     const manualSelection = useRef(false)
     const courseRequest = useRef<AbortController | null>(null)
-    const lessonRequest = useRef<AbortController | null>(null)
     const moduleRequests = useRef(new Map<string, Promise<Lesson[] | null>>())
 
     const loadModuleLessons = useCallback((moduleId: string, signal: AbortSignal) => {
@@ -93,39 +87,9 @@ function StudentCourse({ courseId }: { courseId: string }) {
         return request
     }, [courseUrl])
 
-    const openLesson = useCallback(async (moduleId: string, lesson: Lesson) => {
-        lessonRequest.current?.abort()
+    const openLesson = useCallback((moduleId: string, lesson: Lesson) => {
         setSelectedLesson({ ...lesson, moduleId })
-        setLessonBlocks([])
-        setLessonError('')
-        setLoadingBlocks(lesson.type === 'LECTURE')
-
-        if (lesson.type !== 'LECTURE') return
-
-        const controller = new AbortController()
-        lessonRequest.current = controller
-        const { signal } = controller
-
-        try {
-            const token = localStorage.getItem('token')
-            const url = `${courseUrl}/modules/${moduleId}/lessons/${lesson.id}/blocks/student`
-            const response = await fetch(url, {
-                headers: { Authorization: `Bearer ${token}` },
-                signal,
-            })
-
-            if (!response.ok) throw new Error('Не удалось загрузить содержимое лекции')
-
-            const data: LessonBlock[] = await response.json()
-            if (!signal.aborted) setLessonBlocks(data)
-        } catch (error) {
-            if (signal.aborted) return
-            console.error('[STUDENT LESSON BLOCKS]', error)
-            setLessonError('Не удалось загрузить материалы урока')
-        } finally {
-            if (!signal.aborted) setLoadingBlocks(false)
-        }
-    }, [courseUrl])
+    }, [])
 
     useEffect(() => {
         const controller = new AbortController()
@@ -148,7 +112,7 @@ function StudentCourse({ courseId }: { courseId: string }) {
                 if (firstLesson) {
                     setExpandedModule(module.id)
                     setInitialLessonStatus(null)
-                    void openLesson(module.id, firstLesson)
+                    openLesson(module.id, firstLesson)
                     return
                 }
             }
@@ -190,7 +154,6 @@ function StudentCourse({ courseId }: { courseId: string }) {
         return () => {
             controller.abort()
             requests.clear()
-            lessonRequest.current?.abort()
         }
     }, [courseUrl, courseLoadAttempt, loadModuleLessons, openLesson])
 
@@ -217,9 +180,9 @@ function StudentCourse({ courseId }: { courseId: string }) {
     function selectLesson(moduleId: string, lesson: Lesson) {
         manualSelection.current = true
         setInitialLessonStatus(null)
-        if (selectedLesson?.id === lesson.id && !lessonError) return
+        if (selectedLesson?.id === lesson.id) return
 
-        void openLesson(moduleId, lesson)
+        openLesson(moduleId, lesson)
     }
 
     function retryCourse() {
@@ -314,32 +277,7 @@ function StudentCourse({ courseId }: { courseId: string }) {
                                 courseId={courseId}
                                 moduleId={selectedLesson.moduleId}
                                 lessonId={selectedLesson.id}
-                                theoryTitle={selectedLesson.theoryTitle}
-                                hasOnlyVideo={lessonBlocks.length > 0
-                                    && lessonBlocks.every(block => block.type === 'VIDEO')}
-                            >
-                                {loadingBlocks ? (
-                                    <p role="status" className="text-gray-400">
-                                        Загружаем содержимое...
-                                    </p>
-                                ) : lessonError ? (
-                                    <p role="status" className="text-red-400">
-                                        {lessonError}
-                                    </p>
-                                ) : selectedLesson.type === 'LECTURE' ? (
-                                    lessonBlocks.length === 0 ? (
-                                        <p className="text-gray-400">
-                                            В этой лекции пока нет содержимого.
-                                        </p>
-                                    ) : (
-                                        <LessonBlockRenderer blocks={lessonBlocks} />
-                                    )
-                                ) : (
-                                    <div className="whitespace-pre-wrap leading-7 text-gray-300">
-                                        {selectedLesson.content || 'В уроке пока нет материалов.'}
-                                    </div>
-                                )}
-                            </StudentLessonTabs>
+                            />
                         </section>
                     ) : (
                         <p

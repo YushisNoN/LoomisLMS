@@ -39,10 +39,8 @@ public class LessonService {
     public Lesson createLesson(UUID courseId, UUID moduleId, LessonRequest request, UUID teacherId) {
         Module module = checkModuleOwnership(courseId, moduleId, teacherId);
 
-        validateRequest(request);
-
         Lesson lesson = new Lesson();
-        applyLessonDetails(lesson, request);
+        lesson.setTitle(request.title().strip());
         lesson.setModule(module);
 
         int position = lessonRepository
@@ -95,21 +93,10 @@ public class LessonService {
     public Lesson updateLesson(UUID courseId, UUID moduleId, UUID lessonId, LessonRequest request, UUID teacherId) {
         checkModuleOwnership(courseId, moduleId, teacherId);
 
-        validateRequest(request);
-
         Lesson lesson = findLesson(moduleId, lessonId);
 
-        applyLessonDetails(lesson, request);
+        lesson.setTitle(request.title().strip());
         return lessonRepository.save(lesson);
-    }
-
-    private void applyLessonDetails(Lesson lesson, LessonRequest request) {
-        lesson.setTitle(request.title().trim());
-        lesson.setContent(request.content());
-        lesson.setType(request.type());
-        if (request.theoryTitle() != null) {
-            lesson.setTheoryTitle(request.theoryTitle().isBlank() ? null : request.theoryTitle().strip());
-        }
     }
 
     private Module checkModuleOwnership(UUID courseId, UUID moduleId, UUID teacherId) {
@@ -132,26 +119,6 @@ public class LessonService {
                         HttpStatus.NOT_FOUND,
                         "Урок не найден"
                 ));
-    }
-
-    private void validateRequest(LessonRequest request) {
-        if (request.title() == null || request.title().isBlank()) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Название урока не может быть пустым"
-            );
-        }
-
-        if (request.type() == null) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Необходимо указать тип урока"
-            );
-        }
-
-        if (request.theoryTitle() != null && request.theoryTitle().strip().length() > 150) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Название теории слишком длинное");
-        }
     }
 
     public List<Lesson> getPublishedModuleLessons(UUID courseId, UUID moduleId) {

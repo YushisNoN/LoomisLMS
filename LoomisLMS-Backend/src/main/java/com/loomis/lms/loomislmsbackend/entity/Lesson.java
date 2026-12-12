@@ -25,16 +25,6 @@ public class Lesson {
     @Column(nullable = false, length = 150)
     private String title;
 
-    @Column(length = 150)
-    private String theoryTitle;
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private LessonType type;
-
-    @Column(columnDefinition = "TEXT")
-    private String content;
-
     @Column(nullable = false)
     private Integer position = 0;
 
@@ -52,15 +42,6 @@ public class Lesson {
     )
     @JsonIgnore
     private List<LessonTask> tasks = new ArrayList<>();
-
-    @OneToMany(
-            mappedBy = "lesson",
-            cascade = CascadeType.ALL,
-            orphanRemoval = true
-    )
-    @OrderBy("position ASC")
-    private List<LessonBlock> blocks = new ArrayList<>();
-
 
     @PrePersist
     protected void onCreate() {

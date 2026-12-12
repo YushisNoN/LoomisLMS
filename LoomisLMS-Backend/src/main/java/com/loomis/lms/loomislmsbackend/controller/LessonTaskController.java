@@ -52,15 +52,6 @@ public class LessonTaskController {
         return languages.available();
     }
 
-    @GetMapping("/{taskId}")
-    public TaskResponse getTask(
-            @PathVariable UUID courseId, @PathVariable UUID moduleId, @PathVariable UUID lessonId,
-            @PathVariable UUID taskId, Authentication authentication
-    ) {
-        Lesson lesson = ownedLesson(courseId, moduleId, lessonId, authentication);
-        return toResponse(taskService.getTask(lesson, taskId));
-    }
-
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public TaskResponse createTask(
@@ -71,20 +62,35 @@ public class LessonTaskController {
         return toResponse(
                 taskService.createTask(
                         lesson, request.title(), request.type(), request.statement(),
-                        request.videoFileId(), request.languageIds()
+                        request.fileId(), request.languageIds()
                 )
         );
     }
 
-    @PutMapping("/{taskId}/languages")
-    public TaskResponse updateLanguages(
+    @PutMapping("/order")
+    public List<TaskResponse> reorderTasks(
             @PathVariable UUID courseId, @PathVariable UUID moduleId, @PathVariable UUID lessonId,
-            @PathVariable UUID taskId, @Valid @RequestBody LanguageRequest request,
+            @Valid @RequestBody TaskOrderRequest request, Authentication authentication
+    ) {
+        Lesson lesson = ownedLesson(courseId, moduleId, lessonId, authentication);
+        return taskService.reorderTasks(lesson, request.taskIds()).stream().map(this::toResponse).toList();
+    }
+
+    @PutMapping("/{taskId}")
+    public TaskResponse updateContent(
+            @PathVariable UUID courseId, @PathVariable UUID moduleId, @PathVariable UUID lessonId,
+            @PathVariable UUID taskId, @Valid @RequestBody TaskContentRequest request,
             Authentication authentication
     ) {
         Lesson lesson = ownedLesson(courseId, moduleId, lessonId, authentication);
-        return toResponse(taskService.updateLanguages(lesson, taskId, request.languageIds()));
+        return toResponse(taskService.updateContent(
+                lesson, taskId, request.title(), request.statement(), request.fileId(), request.languageIds()
+        ));
     }
+
+    public record TaskOrderRequest(@NotNull List<@NotNull UUID> taskIds) {}
+    public record TaskContentRequest(@Size(max = 150) String title, String statement, UUID fileId,
+                                     List<String> languageIds) {}
 
     @GetMapping("/student")
     public List<TaskResponse> getStudentTasks(
@@ -109,23 +115,21 @@ public class LessonTaskController {
     }
 
     public record TaskRequest(@Size(max = 150) String title, @NotNull LessonTaskType type,
-                              String statement, UUID videoFileId, List<String> languageIds) {
-    }
-
-    public record LanguageRequest(@NotNull List<String> languageIds) {
+                              String statement, UUID fileId, List<String> languageIds) {
     }
 
     private TaskResponse toResponse(LessonTask task) {
-        String videoUrl = task.getVideoFile() == null ? null : "/api/files/" + task.getVideoFile().getId();
+        String mediaUrl = task.getMediaFile() == null ? null : "/api/files/" + task.getMediaFile().getId();
+        String mediaContentType = task.getMediaFile() == null ? null : task.getMediaFile().getContentType();
         List<Language> allowed = task.getType() == LessonTaskType.CODING_TASK
                 ? languages.forTask(task.getLanguageIds())
                 : List.of();
         return new TaskResponse(
-                task.getId(), task.getTitle(), task.getType(), task.getStatement(), videoUrl, allowed
+                task.getId(), task.getTitle(), task.getType(), task.getStatement(), mediaUrl, mediaContentType, allowed
         );
     }
 
     public record TaskResponse(UUID id, String title, LessonTaskType type,
-                               String statement, String videoUrl, List<Language> languages) {
+                               String statement, String mediaUrl, String mediaContentType, List<Language> languages) {
     }
 }

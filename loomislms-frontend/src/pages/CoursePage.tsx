@@ -9,13 +9,10 @@ interface Course {
     createdAt: string
 }
 
-type LessonType = 'LECTURE' | 'TEXT'
 
 interface Lesson {
     id: string
     title: string
-    content: string | null
-    type: LessonType
     position: number
     createdAt: string
 }
@@ -30,11 +27,6 @@ interface Module {
 }
 
 const API_URL = 'http://localhost:8080'
-
-const lessonTypeLabels: Record<LessonType, string> = {
-    LECTURE: 'Лекция',
-    TEXT: 'Текстовая теория'
-}
 
 function CoursePage() {
     const { id } = useParams()
@@ -52,7 +44,6 @@ function CoursePage() {
     const [creatingModule, setCreatingModule] = useState(false)
 
     const [lessonTitles, setLessonTitles] = useState<Record<string, string>>({})
-    const [lessonTypes, setLessonTypes] = useState<Record<string, LessonType>>({})
     const [creatingLesson, setCreatingLesson] = useState<string | null>(null)
 
     const token = localStorage.getItem('token')
@@ -228,11 +219,7 @@ function CoursePage() {
                 {
                     method: 'POST',
                     headers,
-                    body: JSON.stringify({
-                        title,
-                        content: '',
-                        type: lessonTypes[moduleId] || 'LECTURE'
-                    })
+                    body: JSON.stringify({ title })
                 }
             )
 
@@ -457,10 +444,6 @@ function CoursePage() {
                                                             {lesson.title}
                                                         </button>
 
-                                                        <span className="hidden rounded-md bg-white/5 px-2 py-1 text-xs text-gray-400 sm:inline">
-                                                            {lessonTypeLabels[lesson.type]}
-                                                        </span>
-
                                                         <button
                                                             onClick={() =>
                                                                 deleteLesson(module.id, lesson.id)
@@ -491,23 +474,10 @@ function CoursePage() {
                                                             [module.id]: e.target.value
                                                         }))
                                                     }
+                                                    maxLength={150}
                                                     placeholder="Название урока"
                                                     className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#0b0b12] px-4 py-2.5 text-sm outline-none focus:border-violet-500"
                                                 />
-
-                                                <select
-                                                    value={lessonTypes[module.id] || 'LECTURE'}
-                                                    onChange={(e) =>
-                                                        setLessonTypes((current) => ({
-                                                            ...current,
-                                                            [module.id]: e.target.value as LessonType
-                                                        }))
-                                                    }
-                                                    className="rounded-xl border border-white/10 bg-[#0b0b12] px-3 py-2.5 text-sm outline-none focus:border-violet-500"
-                                                >
-                                                    <option value="LECTURE">Лекция</option>
-                                                    <option value="TEXT">Текстовая теория</option>
-                                                </select>
 
                                                 <button
                                                     type="submit"

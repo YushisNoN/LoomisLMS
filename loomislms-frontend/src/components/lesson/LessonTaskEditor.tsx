@@ -1,10 +1,10 @@
+import { ArrowDown, ArrowUp, Plus, Upload } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
 import MarkdownEditor from '../editor/MarkdownEditor'
-import MarkdownPreview from '../editor/MarkdownPreview'
 import Button from '../ui/Button'
 import ProgrammingLanguagePicker from './ProgrammingLanguagePicker'
-import { lessonTaskLabels, type LessonTask, type ProgrammingLanguage } from './lessonTasks'
+import TestQuestionEditor from './TestQuestionEditor'
+import { lessonTaskIcons, lessonTaskLabels, type LessonTask, type ProgrammingLanguage } from './lessonTasks'
 
 interface Props {
     lessonUrl: string
@@ -14,18 +14,21 @@ function LessonTaskEditor({ lessonUrl }: Props) {
     const tasksUrl = `${lessonUrl}/tasks`
     const [tasks, setTasks] = useState<LessonTask[]>([])
     const [title, setTitle] = useState('')
-    const [type, setType] = useState<LessonTask['type']>('TEST')
+    const [type, setType] = useState<LessonTask['type']>('THEORY')
     const [statement, setStatement] = useState('')
-    const [video, setVideo] = useState<File | null>(null)
-    const videoInput = useRef<HTMLInputElement>(null)
+    const [media, setMedia] = useState<File | null>(null)
+    const [uploadedFileId, setUploadedFileId] = useState<string | null>(null)
+    const [editor, setEditor] = useState<LessonTask | 'create' | null>(null)
+    const editing = editor === 'create' ? null : editor
+    const [moving, setMoving] = useState(false)
+    const mediaInput = useRef<HTMLInputElement>(null)
     const [loading, setLoading] = useState(true)
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState('')
     const [availableLanguages, setAvailableLanguages] = useState<ProgrammingLanguage[] | null>(null)
     const [languageError, setLanguageError] = useState('')
     const [newLanguageIds, setNewLanguageIds] = useState<string[] | null>(null)
-    const [languageDrafts, setLanguageDrafts] = useState<Record<string, string[]>>({})
-    const [savingLanguages, setSavingLanguages] = useState<string | null>(null)
+    const [saveError, setSaveError] = useState('')
 
     useEffect(() => {
         const controller = new AbortController()
@@ -66,214 +69,283 @@ function LessonTaskEditor({ lessonUrl }: Props) {
     }, [tasksUrl])
 
     const selectedLanguages = newLanguageIds ?? availableLanguages?.map(language => language.id) ?? []
-    const missingContent = (type === 'CODING_TASK' && (!statement.trim() || !selectedLanguages.length))
-        || (type === 'VIDEO' && !video)
+    const isMedia = type === 'VIDEO' || type === 'PRESENTATION'
+    const missingContent = (type === 'THEORY' && !statement.trim())
+        || (type === 'CODING_TASK' && (!statement.trim() || ((!editing || !!availableLanguages?.length) && !selectedLanguages.length)))
+        || (isMedia && !editing && !media && !(type === 'VIDEO' && statement.trim()))
 
-    async function addTask(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault()
-        if (saving || missingContent) return
-
-        setSaving(true)
-        setError('')
-        try {
-            const authorization = `Bearer ${localStorage.getItem('token')}`
-            let videoFileId: string | null = null
-            if (type === 'VIDEO' && video) {
-                const formData = new FormData()
-                formData.append('file', video)
-                const upload = await fetch(`${lessonUrl}/files`, {
-                    method: 'POST',
-                    headers: { Authorization: authorization },
-                    body: formData,
-                })
-                if (!upload.ok) throw new Error('Не удалось загрузить видео.')
-                const file: { id: string } = await upload.json()
-                videoFileId = file.id
-            }
-
-            const response = await fetch(tasksUrl, {
-                method: 'POST',
-                headers: {
-                    Authorization: authorization,
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    title, type, videoFileId,
-                    statement: type === 'CODING_TASK' ? statement : null,
-                    languageIds: type === 'CODING_TASK' ? selectedLanguages : null,
-                }),
-            })
-            if (!response.ok) throw new Error('Не удалось добавить задание. Попробуйте ещё раз.')
-
-            const task: LessonTask = await response.json()
-            setTasks(previous => [...previous, task])
-            setTitle('')
-            setStatement('')
-            setNewLanguageIds(null)
-            setVideo(null)
-            if (videoInput.current) videoInput.current.value = ''
-        } catch (error) {
-            setError(error instanceof Error ? error.message : 'Не удалось добавить задание.')
-        } finally {
-            setSaving(false)
-        }
+    function openEditor(next: LessonTask | 'create') {
+        const task = next === 'create' ? null : next
+        setEditor(next)
+        setSaveError('')
+        setTitle(task?.title ?? '')
+        setType(task?.type ?? 'THEORY')
+        setStatement(task?.type === 'VIDEO' && !task.statement?.startsWith('https://')
+            ? '' : task?.statement ?? '')
+        setNewLanguageIds(task?.languages.map(language => language.id) ?? null)
+        setMedia(null)
+        setUploadedFileId(null)
+        if (mediaInput.current) mediaInput.current.value = ''
     }
 
-    async function saveLanguages(taskId: string, languageIds: string[]) {
-        setSavingLanguages(taskId)
+    async function moveTask(index: number, direction: -1 | 1) {
+        const target = index + direction
+        if (moving || saving || target < 0 || target >= tasks.length) return
+
+        const ids = tasks.map(task => task.id)
+        ids.splice(target, 0, ids.splice(index, 1)[0])
+        setMoving(true)
         setError('')
         try {
-            const response = await fetch(`${tasksUrl}/${taskId}/languages`, {
+            const response = await fetch(`${tasksUrl}/order`, {
                 method: 'PUT',
                 headers: {
                     Authorization: `Bearer ${localStorage.getItem('token')}`,
                     'Content-Type': 'application/json',
                 },
-                body: JSON.stringify({ languageIds }),
+                body: JSON.stringify({ taskIds: ids }),
             })
-            if (!response.ok) throw new Error('Не удалось сохранить языки.')
-            const updated: LessonTask = await response.json()
-            setTasks(previous => previous.map(task => task.id === taskId ? updated : task))
-            setLanguageDrafts(previous => {
-                const remaining = { ...previous }
-                delete remaining[taskId]
-                return remaining
-            })
+            if (!response.ok) throw new Error('Не удалось сохранить порядок заданий.')
+            setTasks(await response.json())
         } catch {
-            setError('Не удалось сохранить языки.')
+            setError('Не удалось сохранить порядок заданий. Обновите страницу и попробуйте ещё раз.')
         } finally {
-            setSavingLanguages(null)
+            setMoving(false)
+        }
+    }
+
+    async function saveTask(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault()
+        if (saving || moving || missingContent) return
+
+        setSaving(true)
+        setSaveError('')
+        try {
+            const authorization = `Bearer ${localStorage.getItem('token')}`
+            let fileId = uploadedFileId
+            if (isMedia && media && !fileId) {
+                const formData = new FormData()
+                formData.append('file', media)
+                const upload = await fetch(`${lessonUrl}/files`, {
+                    method: 'POST',
+                    headers: { Authorization: authorization },
+                    body: formData,
+                })
+                if (!upload.ok) throw new Error('Не удалось загрузить файл.')
+                const file: { id: string } = await upload.json()
+                fileId = file.id
+                setUploadedFileId(file.id)
+            }
+
+            const response = await fetch(editing ? `${tasksUrl}/${editing.id}` : tasksUrl, {
+                method: editing ? 'PUT' : 'POST',
+                headers: {
+                    Authorization: authorization,
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    title, type, fileId,
+                    statement: type === 'PRESENTATION' || media ? null : statement,
+                    languageIds: type === 'CODING_TASK' && availableLanguages?.length ? selectedLanguages : null,
+                }),
+            })
+            if (!response.ok) throw new Error('Не удалось сохранить задание. Проверьте поля и попробуйте ещё раз.')
+
+            const task: LessonTask = await response.json()
+            setTasks(previous => editing
+                ? previous.map(item => item.id === task.id ? task : item)
+                : [...previous, task])
+            if (task.type === 'TEST') openEditor(task)
+            else setEditor(null)
+        } catch (error) {
+            setSaveError(error instanceof Error ? error.message : 'Не удалось сохранить задание.')
+        } finally {
+            setSaving(false)
         }
     }
 
     const fieldClass = 'mt-1 w-full rounded-xl border border-white/10 bg-[#0b0b12] px-3 py-2'
 
-    return (
-        <section className="mt-8 border-t border-white/10 pt-6">
-            <h2 className="mb-4 text-xl font-semibold">Задания урока</h2>
-
-            {loading && <p role="status" className="mb-4 text-gray-400">Загружаем задания…</p>}
-            {error && <p role="status" className="mb-4 text-red-400">{error}</p>}
-            {languageError && <p role="status" className="mb-4 text-red-400">{languageError}</p>}
-            {tasks.length > 0 && (
-                <ul className="mb-5 divide-y divide-white/10">
-                    {tasks.map(task => (
-                        <li key={task.id} className="py-2 break-words">
-                            {task.type === 'TEST' ? (
-                                <Link
-                                    to={`tasks/${task.id}/test`}
-                                    className="text-violet-300 underline"
-                                >
-                                    {task.title ?? lessonTaskLabels[task.type]}
-                                </Link>
-                            ) : task.type === 'CODING_TASK' ? (
-                                <details>
-                                    <summary className="cursor-pointer">
-                                        {task.title ?? lessonTaskLabels[task.type]}
-                                    </summary>
-                                    {task.statement && (
-                                        <div className="mt-2">
-                                            <MarkdownPreview content={task.statement} />
-                                        </div>
-                                    )}
-                                    {!!availableLanguages?.length && (
-                                        <div className="my-3 space-y-3">
-                                            <ProgrammingLanguagePicker
-                                                languages={availableLanguages}
-                                                selected={languageDrafts[task.id]
-                                                    ?? task.languages.map(language => language.id)}
-                                                disabled={savingLanguages === task.id}
-                                                onChange={ids => setLanguageDrafts(previous => ({
-                                                    ...previous, [task.id]: ids,
-                                                }))}
-                                            />
-                                            <Button
-                                                size="sm"
-                                                variant="secondary"
-                                                disabled={!languageDrafts[task.id]?.length || savingLanguages !== null}
-                                                onClick={() => saveLanguages(task.id, languageDrafts[task.id])}
-                                            >
-                                                {savingLanguages === task.id ? 'Сохраняем…' : 'Сохранить языки'}
-                                            </Button>
-                                        </div>
-                                    )}
-                                </details>
-                            ) : (task.title ?? lessonTaskLabels[task.type])}
-                        </li>
-                    ))}
-                </ul>
-            )}
-
-            <form onSubmit={addTask} className="space-y-4">
-                <label className="block text-sm">
-                    Название задания (необязательно)
-                    <input
-                        className={fieldClass}
-                        value={title}
-                        onChange={event => setTitle(event.target.value)}
-                        maxLength={150}
-                    />
-                </label>
+    const form = (
+        <form onSubmit={saveTask} className="mt-3 space-y-4 rounded-xl border border-white/10 p-4">
+            <h3 className="font-semibold">{editing ? lessonTaskLabels[type] : 'Новое задание'}</h3>
+            <label className="block text-sm">
+                Название задания (необязательно)
+                <input
+                    className={fieldClass}
+                    value={title}
+                    onChange={event => setTitle(event.target.value)}
+                    maxLength={150}
+                />
+            </label>
+            {!editing && (
                 <label className="block text-sm">
                     Тип задания
                     <select
                         className={fieldClass}
                         value={type}
+                        disabled={saving}
                         onChange={event => {
                             setType(event.target.value as LessonTask['type'])
-                            setVideo(null)
+                            setStatement('')
+                            setMedia(null)
+                            setUploadedFileId(null)
                         }}
                     >
-                        <option value="VIDEO">Видео</option>
-                        <option value="TEST">Тест</option>
-                        <option value="CODING_TASK">Задача на программирование</option>
+                        {Object.entries(lessonTaskLabels).map(([id, label]) => (
+                            <option key={id} value={id}>{label}</option>
+                        ))}
                     </select>
                 </label>
-                {type === 'VIDEO' && (
-                    <label className="block text-sm">
-                        Видеофайл (MP4 или WebM)
-                        <input
-                            ref={videoInput}
-                            type="file"
-                            accept="video/mp4,video/webm"
-                            className={fieldClass}
-                            onChange={event => setVideo(event.target.files?.[0] ?? null)}
-                            required
-                        />
-                    </label>
-                )}
-                {type === 'CODING_TASK' && (
-                    <>
-                        {!!availableLanguages?.length && (
-                            <ProgrammingLanguagePicker
-                                languages={availableLanguages}
-                                selected={selectedLanguages}
-                                disabled={saving}
-                                onChange={setNewLanguageIds}
-                            />
+            )}
+            {isMedia && (
+                <fieldset className="space-y-2">
+                    <legend className="text-sm">{type === 'VIDEO' ? 'Видеофайл' : 'Презентация'}</legend>
+                    <input
+                        ref={mediaInput}
+                        type="file"
+                        accept={type === 'VIDEO' ? 'video/mp4,video/webm' : '.pdf,.pptx'}
+                        onChange={event => {
+                            setMedia(event.target.files?.[0] ?? null)
+                            setUploadedFileId(null)
+                        }}
+                        hidden
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button variant="secondary" size="sm" disabled={saving}
+                            onClick={() => mediaInput.current?.click()}>
+                            <Upload aria-hidden="true" size={16} />
+                            {media || editing?.mediaUrl ? 'Заменить файл' : 'Выбрать файл'}
+                        </Button>
+                        <span className="min-w-0 wrap-anywhere text-sm text-gray-400">
+                            {media?.name ?? (editing?.mediaUrl
+                                ? 'Файл прикреплён'
+                                : type === 'VIDEO' ? 'MP4 или WebM' : 'PDF или PPTX')}
+                        </span>
+                        {media && (
+                            <Button variant="ghost" size="sm" disabled={saving} onClick={() => {
+                                setMedia(null)
+                                setUploadedFileId(null)
+                                if (mediaInput.current) mediaInput.current.value = ''
+                            }}>Убрать файл</Button>
                         )}
-                        {availableLanguages?.length === 0 && (
-                            <p role="status" className="text-sm text-gray-400">
-                                В системе пока нет доступных языков.
-                            </p>
-                        )}
-                        <MarkdownEditor
-                            title="Условие задачи"
-                            value={statement}
-                            onChange={setStatement}
-                            placeholder="Опишите задачу, формат ввода и вывода"
+                    </div>
+                </fieldset>
+            )}
+            {type === 'VIDEO' && !media && (
+                <label className="block text-sm">
+                    Или ссылка на YouTube
+                    <input type="url" className={fieldClass} value={statement}
+                        onChange={event => setStatement(event.target.value)} />
+                </label>
+            )}
+            {(type === 'THEORY' || type === 'CODING_TASK') && (
+                <>
+                    {type === 'CODING_TASK' && !!availableLanguages?.length && (
+                        <ProgrammingLanguagePicker
+                            languages={availableLanguages}
+                            selected={selectedLanguages}
+                            disabled={saving}
+                            onChange={setNewLanguageIds}
                         />
-                    </>
-                )}
-                <button
+                    )}
+                    {type === 'CODING_TASK' && availableLanguages?.length === 0 && (
+                        <p role="status" className="text-sm text-gray-400">
+                            В системе пока нет доступных языков.
+                        </p>
+                    )}
+                    <MarkdownEditor
+                        title={type === 'THEORY' ? lessonTaskLabels.THEORY : 'Условие задачи'}
+                        value={statement}
+                        onChange={setStatement}
+                        placeholder={type === 'THEORY' ? 'Введите текст' : 'Опишите задачу, формат ввода и вывода'}
+                    />
+                </>
+            )}
+            {type === 'CODING_TASK' && languageError && (
+                <p role="status" className="text-sm text-red-400">{languageError}</p>
+            )}
+            {saveError && <p role="alert" className="text-sm text-red-400">{saveError}</p>}
+            <div className="flex flex-wrap gap-2">
+                <Button
                     type="submit"
-                    disabled={loading || saving || missingContent}
-                    className="rounded-xl bg-violet-600 px-4 py-2 text-sm
-                        hover:bg-violet-500 disabled:opacity-50"
+                    disabled={loading || saving || moving || missingContent}
                 >
-                    {saving ? 'Добавляем…' : 'Добавить задание'}
-                </button>
-            </form>
+                    {saving ? 'Сохраняем…' : editing ? 'Сохранить задание' : 'Добавить задание'}
+                </Button>
+                <Button variant="ghost" disabled={saving} onClick={() => setEditor(null)}>Отмена</Button>
+            </div>
+        </form>
+    )
+
+    return (
+        <section className="mt-8 border-t border-white/10 pt-6">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-xl font-semibold">Задания урока</h2>
+                <Button size="sm" disabled={loading || saving} aria-expanded={editor === 'create'}
+                    onClick={() => editor === 'create' ? setEditor(null) : openEditor('create')}>
+                    <Plus aria-hidden="true" size={16} />
+                    Добавить задание
+                </Button>
+            </div>
+
+            {loading && <p role="status" className="text-gray-400">Загружаем задания…</p>}
+            {error && <p role="alert" className="mb-4 text-red-400">{error}</p>}
+            {editor === 'create' && form}
+            {!loading && !error && !tasks.length && editor !== 'create' && (
+                <p className="text-sm text-gray-400">В уроке пока нет заданий.</p>
+            )}
+            <ol className="divide-y divide-white/10">
+                {tasks.map((task, index) => {
+                    const Icon = lessonTaskIcons[task.type]
+                    const label = lessonTaskLabels[task.type]
+                    const expanded = editing?.id === task.id
+                    return (
+                        <li key={task.id} className="py-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex min-w-0 flex-1 items-center gap-3">
+                                    <span className="w-6 shrink-0 text-sm tabular-nums text-gray-400">{index + 1}.</span>
+                                    <span title={label} role="img" aria-label={label}
+                                        className="grid size-9 shrink-0 place-items-center rounded-lg border border-white/10 text-violet-300">
+                                        <Icon aria-hidden="true" size={18} />
+                                    </span>
+                                    <span className="min-w-0 wrap-anywhere font-medium">{task.title ?? label}</span>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-1">
+                                    <Button size="sm" variant="ghost" title="Переместить вверх"
+                                        aria-label={`Переместить задание ${index + 1} вверх`}
+                                        disabled={index === 0 || moving || saving}
+                                        onClick={() => moveTask(index, -1)}>
+                                        <ArrowUp aria-hidden="true" size={16} />
+                                    </Button>
+                                    <Button size="sm" variant="ghost" title="Переместить вниз"
+                                        aria-label={`Переместить задание ${index + 1} вниз`}
+                                        disabled={index === tasks.length - 1 || moving || saving}
+                                        onClick={() => moveTask(index, 1)}>
+                                        <ArrowDown aria-hidden="true" size={16} />
+                                    </Button>
+                                    <Button size="sm" variant="ghost" className="w-28" disabled={saving}
+                                        aria-expanded={expanded}
+                                        aria-label={`${expanded ? 'Свернуть' : 'Редактировать'} задание ${index + 1}`}
+                                        onClick={() => expanded ? setEditor(null) : openEditor(task)}>
+                                        {expanded ? 'Свернуть' : 'Редактировать'}
+                                    </Button>
+                                </div>
+                            </div>
+                            {expanded && (
+                                <>
+                                    {form}
+                                    {task.type === 'TEST' && (
+                                        <div className="mt-4">
+                                            <TestQuestionEditor taskUrl={`${tasksUrl}/${task.id}`} />
+                                        </div>
+                                    )}
+                                </>
+                            )}
+                        </li>
+                    )
+                })}
+            </ol>
         </section>
     )
 }

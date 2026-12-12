@@ -1,28 +1,17 @@
-import { BookOpen, Code2, ListChecks, Video } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
+import MarkdownPreview from '../editor/MarkdownPreview'
+import TaskMedia from './TaskMedia'
 import StudentCodingTask from './StudentCodingTask'
 import StudentTest from './StudentTest'
-import VideoPlayer from './VideoPlayer'
-import { lessonTaskLabels, type LessonTask } from './lessonTasks'
+import { lessonTaskIcons, lessonTaskLabels, type LessonTask } from './lessonTasks'
 
 interface Props {
     courseId: string
     moduleId: string
     lessonId: string
-    theoryTitle: string | null
-    hasOnlyVideo: boolean
-    children: ReactNode
 }
 
-const taskIcons = {
-    VIDEO: Video,
-    TEST: ListChecks,
-    CODING_TASK: Code2,
-}
-
-function StudentLessonTabs({
-    courseId, moduleId, lessonId, theoryTitle, hasOnlyVideo, children,
-}: Props) {
+function StudentLessonTabs({ courseId, moduleId, lessonId }: Props) {
     const [tasks, setTasks] = useState<LessonTask[]>([])
     const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
     const [loadAttempt, setLoadAttempt] = useState(0)
@@ -56,13 +45,14 @@ function StudentLessonTabs({
     }, [courseId, moduleId, lessonId, loadAttempt])
 
     function selectTask(taskId: string) {
+        const currentId = activeTask?.id
+        if (currentId && !openedTasks.includes(currentId)) {
+            setOpenedTasks([...openedTasks, currentId])
+        }
         setActiveTaskId(taskId)
-        if (!openedTasks.includes(taskId)) setOpenedTasks([...openedTasks, taskId])
     }
 
-    const activeTask = tasks.find(task => task.id === activeTaskId)
-    const MaterialIcon = hasOnlyVideo ? Video : BookOpen
-    const materialsTitle = theoryTitle || (hasOnlyVideo ? 'Видео' : 'Теория')
+    const activeTask = tasks.find(task => task.id === activeTaskId) ?? tasks[0]
     const tabClass = 'grid size-11 shrink-0 place-items-center rounded-md border '
         + 'border-white/10 bg-white/5 text-gray-300 hover:bg-white/10 '
         + 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-400 '
@@ -75,20 +65,10 @@ function StudentLessonTabs({
                 aria-label="Содержимое урока"
                 className="mb-5 flex gap-2 overflow-x-auto border-b border-white/10 pb-2"
             >
-                <button
-                    type="button"
-                    className={tabClass}
-                    title={materialsTitle}
-                    aria-label={materialsTitle}
-                    aria-pressed={activeTaskId === null}
-                    onClick={() => setActiveTaskId(null)}
-                >
-                    <MaterialIcon aria-hidden="true" className="size-5" />
-                </button>
-                {tasks.map(task => {
-                    const Icon = taskIcons[task.type]
-                    const label = lessonTaskLabels[task.type]
-                    const tabLabel = task.title && task.title !== label ? `${task.title} — ${label}` : label
+                {tasks.map((task, index) => {
+                    const Icon = lessonTaskIcons[task.type]
+                    const label = `${index + 1}. ${lessonTaskLabels[task.type]}`
+                    const tabLabel = task.title ? `${task.title} — ${label}` : label
 
                     return (
                         <button
@@ -97,7 +77,7 @@ function StudentLessonTabs({
                             className={tabClass}
                             title={tabLabel}
                             aria-label={tabLabel}
-                            aria-pressed={activeTaskId === task.id}
+                            aria-pressed={activeTask?.id === task.id}
                             onClick={() => selectTask(task.id)}
                         >
                             <Icon aria-hidden="true" className="size-5" />
@@ -125,29 +105,27 @@ function StudentLessonTabs({
                 </div>
             )}
 
-            {activeTaskId === null && (
-                <>
-                    {theoryTitle && (
-                        <h4 className="mb-4 text-lg font-semibold wrap-break-word">{theoryTitle}</h4>
-                    )}
-                    {children}
-                </>
+            {status === 'ready' && !activeTask && (
+                <p className="text-gray-400">В уроке пока нет заданий.</p>
             )}
             {activeTask?.title && (
                 <h4 className="mb-4 text-lg font-semibold wrap-break-word">
                     {activeTask.title}
                 </h4>
             )}
-            {activeTask?.type === 'VIDEO' && activeTask.videoUrl && (
-                <VideoPlayer key={activeTask.id} src={activeTask.videoUrl} />
+            {activeTask?.type === 'THEORY' && (
+                <MarkdownPreview content={activeTask.statement ?? ''} />
             )}
-            {tasks.filter(task => task.type === 'CODING_TASK' && openedTasks.includes(task.id)).map(task => (
-                <div key={task.id} hidden={task.id !== activeTaskId}>
+            {(activeTask?.type === 'VIDEO' || activeTask?.type === 'PRESENTATION') && (
+                <TaskMedia key={activeTask.id} task={activeTask} />
+            )}
+            {tasks.filter(task => task.type === 'CODING_TASK' && (openedTasks.includes(task.id) || activeTask?.id === task.id)).map(task => (
+                <div key={task.id} hidden={task.id !== activeTask?.id}>
                     <StudentCodingTask statement={task.statement} languages={task.languages} />
                 </div>
             ))}
-            {tasks.filter(task => task.type === 'TEST' && openedTasks.includes(task.id)).map(task => (
-                <div key={task.id} hidden={task.id !== activeTaskId}>
+            {tasks.filter(task => task.type === 'TEST' && (openedTasks.includes(task.id) || activeTask?.id === task.id)).map(task => (
+                <div key={task.id} hidden={task.id !== activeTask?.id}>
                     <StudentTest
                         courseId={courseId}
                         moduleId={moduleId}
