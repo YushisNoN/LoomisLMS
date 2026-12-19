@@ -42,7 +42,7 @@ function StudentLessonTabs({ courseId, moduleId, lessonId, preview, onProgressCh
 
     useEffect(() => {
         const controller = new AbortController()
-        const courseUrl = `http://localhost:8080/api/courses/${courseId}`
+        const courseUrl = `/api/courses/${courseId}`
         const lessonUrl = `${courseUrl}/modules/${moduleId}/lessons/${lessonId}`
         const tasksUrl = preview ? `${lessonUrl}/tasks` : `${lessonUrl}/tasks/student`
 
@@ -141,7 +141,7 @@ function StudentLessonTabs({ courseId, moduleId, lessonId, preview, onProgressCh
             {activeTask?.type === 'WRITTEN' && <div>
                 <MarkdownPreview content={activeTask.statement ?? ''} />
                 {!preview && <WrittenTask key={activeTask.id}
-                    url={`http://localhost:8080/api/courses/${courseId}/modules/${moduleId}/lessons/${lessonId}/tasks/${activeTask.id}/written`}
+                    url={`/api/courses/${courseId}/modules/${moduleId}/lessons/${lessonId}/tasks/${activeTask.id}/written`}
                     taskId={activeTask.id} onOutcomeChange={updateOutcome} />}
             </div>}
             {(activeTask?.type === 'VIDEO' || activeTask?.type === 'PRESENTATION') && !isPdfPresentation(activeTask) && (

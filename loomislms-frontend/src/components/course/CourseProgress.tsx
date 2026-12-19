@@ -27,7 +27,7 @@ export default function CourseProgress({ courseId, revision = 0, initial = null,
         const { signal } = controller
         async function loadProgress() {
             try {
-                const response = await fetch(`http://localhost:8080/api/courses/${courseId}/progress`, {
+                const response = await fetch(`/api/courses/${courseId}/progress`, {
                     headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
                     signal,
                 })

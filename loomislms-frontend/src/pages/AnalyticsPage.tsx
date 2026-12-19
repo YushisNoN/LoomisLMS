@@ -18,7 +18,7 @@ type Analytics = {
 type AttemptDetails = { sourceCode: string | null; questions: { text: string; correct: boolean }[] }
 type Load<T> = { data: T } | { error: string }
 
-const api = `http://localhost:8080/api/courses`
+const api = `/api/courses`
 const card = 'rounded-2xl border border-white/10 bg-[#12121d] p-5 sm:p-6'
 const selectClass = 'w-full rounded-lg border border-white/10 bg-[#0b0b12] px-3 py-2.5 text-sm text-gray-100'
 const linkClass = 'text-left text-violet-300 hover:text-violet-200 hover:underline'

@@ -12,7 +12,7 @@ const panel = 'space-y-3 rounded-xl border border-white/10 bg-[#12121d] p-4'
 const field = 'w-full rounded-lg border border-white/10 bg-[#0b0b12] p-2 text-sm'
 
 async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
-    const response = await fetch(`http://localhost:8080/api/moderation${path}`, {
+    const response = await fetch(`/api/moderation${path}`, {
         ...options,
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}`, 'Content-Type': 'application/json' },
     })

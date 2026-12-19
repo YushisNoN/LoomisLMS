@@ -115,7 +115,7 @@ function QuestionReview({ result }: { result: QuestionResult }) {
 }
 
 function StudentTest({ courseId, moduleId, lessonId, taskId, preview, onOutcomeChange }: Props) {
-    const courseUrl = `http://localhost:8080/api/courses/${courseId}`
+    const courseUrl = `/api/courses/${courseId}`
     const lessonUrl = `${courseUrl}/modules/${moduleId}/lessons/${lessonId}`
     const testUrl = `${lessonUrl}/tasks/${taskId}/questions/student`
     const attemptsUrl = `${testUrl}/attempts`

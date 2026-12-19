@@ -38,8 +38,13 @@ public class FileController {
         lessons.getLessonForFileAccess(module.getCourse().getId(), module.getId(), lesson.getId(),
                 UUID.fromString(authentication.getName()), teacher);
 
-        if (!file.isStoredInDatabase() && storage.importLegacy(fileId) == FileStorageService.ImportResult.SOURCE_MISSING) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Исходный файл не найден в uploads");
+        if (!file.isStoredInDatabase()) {
+            if (file.getS3ObjectKey() != null && !storage.usesS3()) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Хранилище S3 недоступно");
+            }
+            if (file.getS3ObjectKey() == null && storage.importLegacy(fileId) == FileStorageService.ImportResult.SOURCE_MISSING) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Исходный файл не найден в uploads");
+            }
         }
 
         long size = file.getSize();

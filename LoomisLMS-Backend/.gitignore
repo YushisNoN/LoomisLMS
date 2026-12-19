@@ -1,6 +1,7 @@
 HELP.md
 target/
 local-secrets.properties
+.env.s3
 .mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
 !**/src/test/**/target/

@@ -26,6 +26,9 @@ public class LessonFile {
     @Column(nullable = false, columnDefinition = "boolean default false")
     private boolean storedInDatabase;
 
+    @Column(unique = true)
+    private String s3ObjectKey;
+
     @Column(nullable = false)
     private String contentType;
 

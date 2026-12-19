@@ -29,16 +29,16 @@ function CourseSyllabusPage() {
         const controller = new AbortController()
         const headers = { Authorization: `Bearer ${token}` }
         Promise.all([
-            fetch(`http://localhost:8080/api/courses/${id}/student`, { headers, signal: controller.signal }),
-            fetch(`http://localhost:8080/api/courses/${id}/modules/student`, { headers, signal: controller.signal }),
-            isStudent ? fetch(`http://localhost:8080/api/courses/my/enrolled`, { headers, signal: controller.signal }) : null,
+            fetch(`/api/courses/${id}/student`, { headers, signal: controller.signal }),
+            fetch(`/api/courses/${id}/modules/student`, { headers, signal: controller.signal }),
+            isStudent ? fetch(`/api/courses/my/enrolled`, { headers, signal: controller.signal }) : null,
         ]).then(async ([courseResponse, modulesResponse, enrolledResponse]) => {
             if (!courseResponse.ok || !modulesResponse.ok || (enrolledResponse && !enrolledResponse.ok)) throw new Error('Не удалось загрузить программу курса')
             const [courseData, moduleData, enrolledCourses]: [Course, Module[], Course[]] = await Promise.all([
                 courseResponse.json(), modulesResponse.json(), enrolledResponse?.json() ?? [],
             ])
             const withLessons = await Promise.all(moduleData.map(async module => {
-                const response = await fetch(`http://localhost:8080/api/courses/${id}/modules/${module.id}/lessons/student`, {
+                const response = await fetch(`/api/courses/${id}/modules/${module.id}/lessons/student`, {
                     headers, signal: controller.signal,
                 })
                 if (!response.ok) throw new Error('Не удалось загрузить список уроков')
@@ -70,7 +70,7 @@ function CourseSyllabusPage() {
         setBusy(true)
         setError('')
         try {
-            const response = await fetch(`http://localhost:8080/api/courses/${id}/enroll`, {
+            const response = await fetch(`/api/courses/${id}/enroll`, {
                 method: 'POST',
                 headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
                 body: JSON.stringify({ accessCode: course.privateCourse ? accessCode : null }),

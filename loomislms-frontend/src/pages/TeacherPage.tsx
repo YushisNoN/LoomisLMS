@@ -35,7 +35,7 @@ function TeacherPage() {
             const token = localStorage.getItem('token')
 
             const response = await fetch(
-                `http://localhost:8080/api/courses/my`,
+                `/api/courses/my`,
                 {
                     headers: {
                         Authorization: `Bearer ${token}`,
@@ -75,7 +75,7 @@ function TeacherPage() {
             const token = localStorage.getItem('token')
 
             const response = await fetch(
-                `http://localhost:8080/api/courses`,
+                `/api/courses`,
                 {
                     method: 'POST',
                     headers: {
@@ -125,7 +125,7 @@ function TeacherPage() {
             const action = course.published ? 'unpublish' : 'publish'
 
             const response = await fetch(
-                `http://localhost:8080/api/courses/${course.id}/${action}`,
+                `/api/courses/${course.id}/${action}`,
                 {
                     method: 'PUT',
                     headers: {

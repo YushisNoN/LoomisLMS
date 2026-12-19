@@ -28,7 +28,7 @@ function StudentCoursePage() {
 
 function StudentCourse({ courseId, preview }: { courseId: string; preview: boolean }) {
     const navigate = useNavigate()
-    const courseUrl = `http://localhost:8080/api/courses/${courseId}`
+    const courseUrl = `/api/courses/${courseId}`
 
     const viewSuffix = preview ? '' : '/student'
 

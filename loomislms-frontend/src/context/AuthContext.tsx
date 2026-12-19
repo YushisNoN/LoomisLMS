@@ -28,7 +28,7 @@ interface AuthProviderProps {
     children: ReactNode
 }
 
-const API_URL = `http://localhost:8080/api/auth`
+const API_URL = `/api/auth`
 
 export function AuthProvider({ children }: AuthProviderProps) {
     const [user, setUser] = useState<User | null>(null)

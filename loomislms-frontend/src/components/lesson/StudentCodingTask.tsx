@@ -19,7 +19,6 @@ interface Props {
     onOutcomeChange?: (taskId: string, outcome: TaskOutcome) => void
 }
 
-const api = 'http://localhost:8080'
 const pendingStates = new Set(['PENDING', 'COMPILING', 'RUNNING', 'PD', 'CG', 'CD', 'RU', 'AV', 'QUEUED'])
 const failedVerdicts = new Set(['WA', 'PE', 'CE', 'RT', 'TL', 'WT', 'ML', 'SE', 'RE', 'TLE', 'MLE'])
 
@@ -64,7 +63,7 @@ function StudentCodingTask({ courseId, moduleId, lessonId, taskId, statement, la
     const [expandedSubmission, setExpandedSubmission] = useState<string | null>(null)
     const [suiteResults, setSuiteResults] = useState<SampleResult[]>([])
     const [runningSuite, setRunningSuite] = useState(false)
-    const taskUrl = `${api}/api/courses/${courseId}/modules/${moduleId}/lessons/${lessonId}/tasks/${taskId}`
+    const taskUrl = `/api/courses/${courseId}/modules/${moduleId}/lessons/${lessonId}/tasks/${taskId}`
     const authorization = `Bearer ${localStorage.getItem('token')}`
 
     const loadSubmissions = useCallback(async () => {

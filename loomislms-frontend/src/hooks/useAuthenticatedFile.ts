@@ -21,7 +21,7 @@ export function useAuthenticatedFile(url: string) {
                 setError(null)
 
                 const response = await fetch(
-                    `http://localhost:8080${url}`,
+                    url,
                     {
                         headers: {
                             Authorization: `Bearer ${localStorage.getItem('token')}`

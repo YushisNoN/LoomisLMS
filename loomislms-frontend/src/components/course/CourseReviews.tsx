@@ -5,7 +5,7 @@ type Entry = { id: string; author: string; rating: number; feedback: string; upd
 type Reviews = { average: number; canReview: boolean; reviews: Entry[] }
 
 export default function CourseReviews({ courseId, enrolled }: { courseId: string; enrolled: boolean }) {
-    const url = `http://localhost:8080/api/courses/${courseId}/reviews`
+    const url = `/api/courses/${courseId}/reviews`
     const token = localStorage.getItem('token')
     const [reviews, setReviews] = useState<Reviews | null>(null)
     const [rating, setRating] = useState(5)

@@ -25,7 +25,7 @@ public class LegacyUploadImport implements ApplicationRunner {
         int imported = 0;
         int missing = 0;
         int failed = 0;
-        for (var id : files.findLegacyFileIds()) {
+        for (var id : files.findLegacyFileIds(storage.usesS3())) {
             try {
                 switch (storage.importLegacy(id)) {
                     case IMPORTED -> imported++;

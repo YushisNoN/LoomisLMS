@@ -11,7 +11,7 @@ interface Lesson {
 
 function LessonPage() {
     const { id, moduleId, lessonId } = useParams()
-    const lessonUrl = `http://localhost:8080/api/courses/${id}/modules/${moduleId}/lessons/${lessonId}`
+    const lessonUrl = `/api/courses/${id}/modules/${moduleId}/lessons/${lessonId}`
     return <LessonDetails key={lessonUrl} lessonUrl={lessonUrl} courseId={id} moduleId={moduleId} lessonId={lessonId} />
 }
 

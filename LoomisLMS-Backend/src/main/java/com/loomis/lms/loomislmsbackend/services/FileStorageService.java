@@ -3,6 +3,7 @@ package com.loomis.lms.loomislmsbackend.services;
 import com.loomis.lms.loomislmsbackend.entity.Lesson;
 import com.loomis.lms.loomislmsbackend.entity.LessonFile;
 import com.loomis.lms.loomislmsbackend.repository.LessonFileRepository;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -10,10 +11,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import software.amazon.awssdk.core.sync.RequestBody;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -24,7 +27,7 @@ import java.util.UUID;
 
 @Service
 public class FileStorageService {
-    // Keep a stable on-disk chunk size. Byte ranges use these offsets for existing uploads.
+    // Keep the PostgreSQL chunk size stable for existing files.
     private static final int CHUNK_SIZE = 1024 * 1024;
     private static final int DOWNLOAD_BATCH = 4;
 
@@ -32,17 +35,23 @@ public class FileStorageService {
 
     private final LessonFileRepository files;
     private final JdbcTemplate jdbc;
+    private final S3FileStorage s3;
     private final List<Path> legacyDirectories;
     private final long maxFileSize;
 
-    public FileStorageService(LessonFileRepository files, JdbcTemplate jdbc,
+    public FileStorageService(LessonFileRepository files, JdbcTemplate jdbc, ObjectProvider<S3FileStorage> s3,
                               @Value("${app.file-storage.location}") String legacyLocations,
                               @Value("${app.file-storage.max-file-size}") long maxFileSize) {
         this.files = files;
         this.jdbc = jdbc;
+        this.s3 = s3.getIfAvailable();
         this.legacyDirectories = Arrays.stream(legacyLocations.split(",")).map(String::strip).filter(location -> !location.isEmpty())
                 .map(Path::of).map(path -> path.toAbsolutePath().normalize()).distinct().toList();
         this.maxFileSize = maxFileSize;
+    }
+
+    public boolean usesS3() {
+        return s3 != null;
     }
 
     @Transactional
@@ -77,8 +86,19 @@ public class FileStorageService {
         metadata.setContentType(contentType);
         metadata.setSize(file.getSize());
         metadata.setLesson(lesson);
-        metadata.setStoredInDatabase(true);
+        metadata.setStoredInDatabase(!usesS3());
         files.saveAndFlush(metadata);
+        if (usesS3()) {
+            var body = RequestBody.fromContentProvider(() -> {
+                try {
+                    return file.getInputStream();
+                } catch (IOException ex) {
+                    throw new UncheckedIOException(ex);
+                }
+            }, file.getSize(), contentType);
+            storeInS3(metadata, body);
+            return metadata;
+        }
         try (InputStream input = file.getInputStream()) {
             storeChunks(metadata, input);
         } catch (IOException ex) {
@@ -91,16 +111,61 @@ public class FileStorageService {
     public ImportResult importLegacy(UUID id) {
         LessonFile file = files.lockForImport(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Файл не найден"));
-        if (file.isStoredInDatabase()) return ImportResult.ALREADY_STORED;
+        if (file.getS3ObjectKey() != null) return ImportResult.ALREADY_STORED;
+        if (file.isStoredInDatabase()) {
+            if (!usesS3()) return ImportResult.ALREADY_STORED;
+            copyDatabaseFileToS3(file);
+            return ImportResult.IMPORTED;
+        }
 
         Path source = findLegacySource(file.getStoredName());
         if (source == null) return ImportResult.SOURCE_MISSING;
-        try (InputStream input = Files.newInputStream(source)) {
-            storeChunks(file, input);
-            file.setStoredInDatabase(true);
+        try {
+            if (usesS3()) {
+                var body = RequestBody.fromFile(source);
+                if (body.optionalContentLength().orElseThrow().longValue() != file.getSize()) {
+                    throw new IOException("Legacy file size differs from the recorded size");
+                }
+                storeInS3(file, body);
+            } else {
+                try (InputStream input = Files.newInputStream(source)) {
+                    storeChunks(file, input);
+                    file.setStoredInDatabase(true);
+                }
+            }
             return ImportResult.IMPORTED;
         } catch (IOException ex) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Не удалось перенести файл из uploads или его размер изменился", ex);
+        }
+    }
+
+    private void copyDatabaseFileToS3(LessonFile file) {
+        try {
+            Path staged = Files.createTempFile("loomis-s3-import-", ".tmp");
+            try {
+                try (OutputStream output = Files.newOutputStream(staged)) {
+                    transferDatabase(file.getId(), 0, file.getSize(), output);
+                }
+                storeInS3(file, RequestBody.fromFile(staged));
+            } finally {
+                Files.deleteIfExists(staged);
+            }
+        } catch (IOException ex) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Не удалось подготовить файл из PostgreSQL для переноса в S3", ex);
+        }
+    }
+
+    private void storeInS3(LessonFile file, RequestBody body) {
+        String key = "lesson-files/" + file.getId() + "/" + UUID.randomUUID();
+        s3.store(key, file.getContentType(), body);
+        file.setS3ObjectKey(key);
+    }
+
+    void queueDeletion(LessonFile file) {
+        if (file.getS3ObjectKey() != null) {
+            jdbc.update("insert into pending_s3_deletions (object_key, retry_after) values (?, current_timestamp) on conflict do nothing",
+                    file.getS3ObjectKey());
         }
     }
 
@@ -128,6 +193,17 @@ public class FileStorageService {
     }
 
     public void transfer(UUID fileId, long start, long length, OutputStream output) throws IOException {
+        if (length == 0) return;
+        LessonFile file = files.findById(fileId).orElseThrow(() -> new IOException("File no longer exists: " + fileId));
+        if (file.getS3ObjectKey() != null && usesS3()) {
+            s3.transfer(file.getS3ObjectKey(), start, length, output);
+            return;
+        }
+        if (!file.isStoredInDatabase()) throw new IOException("File storage is unavailable: " + fileId);
+        transferDatabase(fileId, start, length, output);
+    }
+
+    private void transferDatabase(UUID fileId, long start, long length, OutputStream output) throws IOException {
         long offset = start;
         long remaining = length;
         while (remaining > 0) {

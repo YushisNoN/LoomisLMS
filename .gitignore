@@ -1,2 +1,3 @@
 .local-backups/
 infrastructure/ejudge/provisioning/
+.env.demo

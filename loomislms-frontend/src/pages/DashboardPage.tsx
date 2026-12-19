@@ -71,7 +71,7 @@ function DashboardPage({ showCourses = false }: { showCourses?: boolean }) {
                         ? '/api/courses/my'
                         : '/api/courses/my/enrolled'
 
-                const response = await fetch(`http://localhost:8080${endpoint}`, {
+                const response = await fetch(endpoint, {
     headers: {
         Authorization: `Bearer ${token}`,
         },
@@ -86,7 +86,7 @@ const data: Course[] = await response.json()
 
 let enrolledIds = new Set(!isTeacher && !showCourses ? data.map(course => course.id) : [])
 if (isStudent && showCourses) {
-    const enrolledResponse = await fetch(`http://localhost:8080/api/courses/my/enrolled`, {
+    const enrolledResponse = await fetch(`/api/courses/my/enrolled`, {
         headers: { Authorization: `Bearer ${token}` }, signal,
     })
     if (!enrolledResponse.ok) throw new Error('Не удалось проверить запись на курсы')
@@ -155,7 +155,7 @@ async function enrollCourse(code: string | null) {
         const token = localStorage.getItem('token')
 
         const response = await fetch(
-            `http://localhost:8080/api/courses/${course.id}/enroll`,
+            `/api/courses/${course.id}/enroll`,
             {
                 method: 'POST',
                 headers: {

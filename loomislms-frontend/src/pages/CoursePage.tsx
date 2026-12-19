@@ -30,7 +30,6 @@ interface Module {
     lessons: Lesson[]
 }
 
-const API_URL = 'http://localhost:8080'
 const fieldClass = 'w-full rounded-lg border border-white/10 bg-[#0b0b12] px-3 py-2 text-sm'
 
 function CoursePage() {
@@ -64,7 +63,7 @@ function CoursePage() {
     }
 
     async function loadCourse() {
-        const response = await fetch(`${API_URL}/api/courses/${id}`, {
+        const response = await fetch(`/api/courses/${id}`, {
             headers
         })
 
@@ -82,7 +81,7 @@ function CoursePage() {
         setError('')
         const fields = new FormData(event.currentTarget)
         try {
-            const reply = await fetch(`${API_URL}/api/courses/${id}`, {
+            const reply = await fetch(`/api/courses/${id}`, {
                 method: 'PUT', headers,
                 body: JSON.stringify({
                     title: fields.get('title'), subject: fields.get('subject'), description: fields.get('description'),
@@ -103,7 +102,7 @@ function CoursePage() {
         setDeletingCourse(true)
         setError('')
         try {
-            const reply = await fetch(`${API_URL}/api/courses/${id}`, { method: 'DELETE', headers })
+            const reply = await fetch(`/api/courses/${id}`, { method: 'DELETE', headers })
             if (!reply.ok) throw new Error('Не удалось удалить курс')
             navigate('/teacher', { replace: true })
         } catch (reason) {
@@ -119,7 +118,7 @@ function CoursePage() {
         setError('')
         const fields = new FormData(event.currentTarget)
         try {
-            const response = await fetch(`${API_URL}/api/courses/${id}/modules/${moduleId}`, {
+            const response = await fetch(`/api/courses/${id}/modules/${moduleId}`, {
                 method: 'PUT', headers,
                 body: JSON.stringify({ title: fields.get('title'), description: fields.get('description') }),
             })
@@ -135,7 +134,7 @@ function CoursePage() {
 
     async function loadModules() {
         const response = await fetch(
-            `${API_URL}/api/courses/${id}/modules`,
+            `/api/courses/${id}/modules`,
             { headers }
         )
 
@@ -148,7 +147,7 @@ function CoursePage() {
         const modulesWithLessons = await Promise.all(
             data.map(async (module) => {
                 const lessonsResponse = await fetch(
-                    `${API_URL}/api/courses/${id}/modules/${module.id}/lessons`,
+                    `/api/courses/${id}/modules/${module.id}/lessons`,
                     { headers }
                 )
 
@@ -206,7 +205,7 @@ function CoursePage() {
             setError('')
 
             const response = await fetch(
-                `${API_URL}/api/courses/${id}/modules`,
+                `/api/courses/${id}/modules`,
                 {
                     method: 'POST',
                     headers,
@@ -245,7 +244,7 @@ function CoursePage() {
 
         try {
             const response = await fetch(
-                `${API_URL}/api/courses/${id}/modules/${moduleId}`,
+                `/api/courses/${id}/modules/${moduleId}`,
                 {
                     method: 'DELETE',
                     headers
@@ -282,7 +281,7 @@ function CoursePage() {
             setError('')
 
             const response = await fetch(
-                `${API_URL}/api/courses/${id}/modules/${moduleId}/lessons`,
+                `/api/courses/${id}/modules/${moduleId}/lessons`,
                 {
                     method: 'POST',
                     headers,
@@ -327,7 +326,7 @@ function CoursePage() {
             setLessonAction({ moduleId, type: 'delete' })
             setError('')
             const response = await fetch(
-                `${API_URL}/api/courses/${id}/modules/${moduleId}/lessons/${lessonId}`,
+                `/api/courses/${id}/modules/${moduleId}/lessons/${lessonId}`,
                 {
                     method: 'DELETE',
                     headers
@@ -371,7 +370,7 @@ function CoursePage() {
         setError('')
         try {
             const response = await fetch(
-                `${API_URL}/api/courses/${id}/modules/${module.id}/lessons/order`,
+                `/api/courses/${id}/modules/${module.id}/lessons/order`,
                 {
                     method: 'PUT',
                     headers,

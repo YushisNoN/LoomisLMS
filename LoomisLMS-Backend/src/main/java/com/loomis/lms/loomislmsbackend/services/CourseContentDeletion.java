@@ -16,12 +16,14 @@ public class CourseContentDeletion {
     private final EntityManager entities;
     private final LessonFileRepository files;
     private final CourseEnrollmentRepository enrollments;
+    private final FileStorageService storage;
 
     public CourseContentDeletion(EntityManager entities, LessonFileRepository files,
-                                 CourseEnrollmentRepository enrollments) {
+                                 CourseEnrollmentRepository enrollments, FileStorageService storage) {
         this.entities = entities;
         this.files = files;
         this.enrollments = enrollments;
+        this.storage = storage;
     }
 
     public void removeCourseDependencies(Course course) {
@@ -36,6 +38,7 @@ public class CourseContentDeletion {
         if (media.isEmpty()) return;
         entities.createQuery("update LessonTask t set t.mediaFile = null where t.lesson.id in :lessonIds")
                 .setParameter("lessonIds", lessonIds).executeUpdate();
+        media.forEach(storage::queueDeletion);
         files.deleteAllInBatch(media);
     }
 }

@@ -29,7 +29,7 @@ function ProfilePage() {
         setDeleting(true)
         setDeletionError('')
         try {
-            const response = await fetch('http://localhost:8080/api/auth/me', {
+            const response = await fetch('/api/auth/me', {
                 method: 'DELETE',
                 headers: { Authorization: `Bearer ${localStorage.getItem('token')}`, 'Content-Type': 'application/json' },
                 body: JSON.stringify({ password: fields.get('password') }),
@@ -70,8 +70,8 @@ function ProfilePage() {
                 const token = localStorage.getItem('token')
 
                 const endpoint = isTeacher
-                    ? `http://localhost:8080/api/courses/my`
-                    : `http://localhost:8080/api/courses`
+                    ? `/api/courses/my`
+                    : `/api/courses`
 
                 const response = await fetch(endpoint, {
                     headers: {

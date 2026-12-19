@@ -5,7 +5,6 @@ import Button from '../ui/Button'
 import MarkdownPreview from '../editor/MarkdownPreview'
 import { useAuthenticatedFile } from '../../hooks/useAuthenticatedFile'
 
-const api = 'http://localhost:8080'
 const maxImages = 3
 const maxImageBytes = 5 * 1024 * 1024
 const maxReplyDepth = 8
@@ -198,7 +197,7 @@ export default function TaskDiscussion({ path, title = 'Комментарии �
         const controller = new AbortController()
         async function load() {
             try {
-                const response = await fetch(`${api}${path}`, { headers: headers(), signal: controller.signal })
+                const response = await fetch(path, { headers: headers(), signal: controller.signal })
                 if (!response.ok) throw await responseError(response, 'Не удалось загрузить комментарии')
                 const data: Comment[] = await response.json()
                 if (!controller.signal.aborted) {
@@ -222,7 +221,7 @@ export default function TaskDiscussion({ path, title = 'Комментарии �
     }, [path, revision])
 
     async function post(body: FormData) {
-        const response = await fetch(`${api}${path}`, { method: 'POST', headers: headers(), body })
+        const response = await fetch(path, { method: 'POST', headers: headers(), body })
         if (!response.ok) throw await responseError(response, 'Не удалось отправить комментарий')
         const created: Comment = await response.json()
         setComments(current => (current ?? []).some(comment => comment.id === created.id)

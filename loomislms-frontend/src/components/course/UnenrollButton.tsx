@@ -17,7 +17,7 @@ export default function UnenrollButton({ courseId, title, onUnenrolled }: {
         setBusy(true)
         setError('')
         try {
-            const response = await fetch(`http://localhost:8080/api/courses/${courseId}/enroll`, {
+            const response = await fetch(`/api/courses/${courseId}/enroll`, {
                 method: 'DELETE',
                 headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
             })
