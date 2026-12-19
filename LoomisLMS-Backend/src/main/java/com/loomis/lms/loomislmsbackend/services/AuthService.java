@@ -45,7 +45,7 @@ public class AuthService {
         User savedUser = userRepository.save(user);
 
         String token = jwtService.generateToken(savedUser);
-        String refreshToken = refreshTokenService.createRefreshToken(savedUser.getId());
+        String refreshToken = refreshTokenService.createRefreshToken(savedUser.getId(), savedUser.getSessionVersion());
 
         return new LoginResponse(token, refreshToken, "Bearer");
     }
@@ -56,41 +56,40 @@ public class AuthService {
                         new BadCredentialsException("Invalid email or password")
                 );
 
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        if (user.isAccessBlocked() || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             throw new BadCredentialsException("Invalid email or password");
         }
 
         String token = jwtService.generateToken(user);
-        String refreshToken = refreshTokenService.createRefreshToken(user.getId());
+        String refreshToken = refreshTokenService.createRefreshToken(user.getId(), user.getSessionVersion());
 
         return new LoginResponse(token, refreshToken, "Bearer");
     }
 
     public CurrentUserResponse getCurrentUser(String userId) {
         User user = userRepository.findById(UUID.fromString(userId))
+                .filter(account -> !account.isAccessBlocked())
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
         return CurrentUserResponse.from(user);
     }
 
     public LoginResponse refresh(String refreshToken) {
-        String userId = refreshTokenService.getUserId(refreshToken);
+        var session = refreshTokenService.consume(refreshToken);
 
-        if (userId == null) {
+        if (session == null) {
             throw new BadCredentialsException("Invalid refresh token");
         }
 
-        User user = userRepository.findById(UUID.fromString(userId))
+        User user = userRepository.findById(session.userId())
+                .filter(account -> !account.isAccessBlocked() && account.getSessionVersion() == session.version())
                 .orElseThrow(() ->
                         new BadCredentialsException("User not found")
                 );
 
         String newAccessToken = jwtService.generateToken(user);
 
-        String newRefreshToken = refreshTokenService.rotateRefreshToken(
-                refreshToken,
-                user.getId()
-        );
+        String newRefreshToken = refreshTokenService.createRefreshToken(user.getId(), user.getSessionVersion());
 
         return new LoginResponse(
                 newAccessToken,

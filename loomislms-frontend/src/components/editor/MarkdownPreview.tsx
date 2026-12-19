@@ -8,6 +8,7 @@ import MarkdownCodeBlock from './MarkdownCodeBlock'
 
 interface MarkdownPreviewProps {
     content: string
+    allowImages?: boolean
 }
 
 function LessonImage({ src, alt }: { src: string, alt: string }) {
@@ -16,7 +17,7 @@ function LessonImage({ src, alt }: { src: string, alt: string }) {
     return blobUrl ? <img src={blobUrl} alt={alt} loading="lazy" /> : <span>{alt}</span>
 }
 
-function MarkdownPreview({ content }: MarkdownPreviewProps) {
+function MarkdownPreview({ content, allowImages = true }: MarkdownPreviewProps) {
     return (
         <div className="markdown-preview">
             <ReactMarkdown
@@ -24,7 +25,7 @@ function MarkdownPreview({ content }: MarkdownPreviewProps) {
                 rehypePlugins={[rehypeKatex]}
                 components={{
                     pre: MarkdownCodeBlock,
-                    img: ({ src, alt }) => typeof src === 'string' && src.startsWith('/api/files/')
+                    img: ({ src, alt }) => !allowImages ? <span>{alt}</span> : typeof src === 'string' && src.startsWith('/api/files/')
                         ? <LessonImage src={src} alt={alt ?? ''} />
                         : <img src={src} alt={alt ?? ''} loading="lazy" />,
                 }}

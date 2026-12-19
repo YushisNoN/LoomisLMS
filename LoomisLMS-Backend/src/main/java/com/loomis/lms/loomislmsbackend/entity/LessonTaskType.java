@@ -5,5 +5,6 @@ public enum LessonTaskType {
     VIDEO,
     PRESENTATION,
     TEST,
-    CODING_TASK
+    CODING_TASK,
+    WRITTEN
 }

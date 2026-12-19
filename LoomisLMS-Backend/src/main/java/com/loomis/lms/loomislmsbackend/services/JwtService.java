@@ -39,6 +39,7 @@ public class JwtService {
         return Jwts.builder()
                 .subject(user.getId().toString())
                 .claim("role", user.getRole().name())
+                .claim("sessionVersion", user.getSessionVersion())
                 .issuedAt(now)
                 .expiration(expirationDate)
                 .signWith(getSigningKey())

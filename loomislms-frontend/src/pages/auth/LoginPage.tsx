@@ -90,14 +90,6 @@ function LoginPage() {
                             required
                         />
 
-                        <div className="flex justify-end">
-                            <Link
-                                to="/forgot-password"
-                                className="text-sm text-primary hover:text-primary-hover"
-                            >
-                                Забыли пароль?
-                            </Link>
-                        </div>
                         {error && (
                             <p className="text-sm text-danger">
                                 {error}
@@ -125,6 +117,9 @@ function LoginPage() {
                                 Зарегистрироваться
                             </Link>
                         </p>
+                        <Link to="/courses" className="mt-3 inline-block text-sm text-primary hover:text-primary-hover">
+                            Открыть каталог курсов
+                        </Link>
                     </div>
                 </div>
 

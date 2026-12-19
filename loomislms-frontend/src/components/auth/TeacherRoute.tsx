@@ -12,7 +12,7 @@ function TeacherRoute() {
         return <Navigate to="/login" replace />
     }
 
-    if (user?.role !== 'TEACHER') {
+    if (user?.role !== 'TEACHER' && user?.role !== 'ADMIN') {
         return <Navigate to="/dashboard" replace />
     }
 

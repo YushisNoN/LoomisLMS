@@ -3,7 +3,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import Button from '../components/ui/Button'
 import StudentLessonTabs from '../components/lesson/StudentLessonTabs'
+import TaskDiscussion from '../components/lesson/TaskDiscussion'
 import CourseNavigation from '../components/course/CourseNavigation'
+import CourseProgress, { learningStatusLabels, type Progress } from '../components/course/CourseProgress'
+import UnenrollButton from '../components/course/UnenrollButton'
 import type { Lesson, Module } from '../components/course/courseTypes'
 import { useAuth } from '../context/AuthContext'
 
@@ -19,7 +22,7 @@ function StudentCoursePage() {
     const { id = '' } = useParams()
     const { user } = useAuth()
 
-    const preview = user?.role === 'TEACHER'
+    const preview = user?.role === 'TEACHER' || user?.role === 'ADMIN'
     return <StudentCourse key={`${id}:${preview}`} courseId={id} preview={preview} />
 }
 
@@ -34,6 +37,12 @@ function StudentCourse({ courseId, preview }: { courseId: string; preview: boole
     const [isLoading, setIsLoading] = useState(true)
     const [error, setError] = useState('')
     const [courseLoadAttempt, setCourseLoadAttempt] = useState(0)
+    const [progressRevision, setProgressRevision] = useState(0)
+    const [initialProgress, setInitialProgress] = useState<Progress | null>(null)
+    const [progress, setProgress] = useState<Progress | null>(null)
+    const [activityError, setActivityError] = useState('')
+    const [completing, setCompleting] = useState(false)
+    const refreshProgress = useCallback(() => setProgressRevision(value => value + 1), [])
 
     const [lessons, setLessons] = useState<Record<string, Lesson[]>>({})
     const [expandedModule, setExpandedModule] = useState<string | null>(null)
@@ -131,21 +140,41 @@ function StudentCourse({ courseId, preview }: { courseId: string; preview: boole
                 const token = localStorage.getItem('token')
                 const headers = { Authorization: `Bearer ${token}` }
                 const [courseResponse, modulesResponse] = await Promise.all([
-                    fetch(`${courseUrl}${viewSuffix}`, { headers, signal }),
+                    fetch(preview ? courseUrl : `${courseUrl}/learning`, { headers, signal }),
                     fetch(`${courseUrl}/modules${viewSuffix}`, { headers, signal }),
                 ])
 
+                if (!preview && courseResponse.status === 403) {
+                    if (!signal.aborted) navigate(`/courses/${courseId}`, { replace: true })
+                    return
+                }
                 if (!courseResponse.ok || !modulesResponse.ok) {
                     throw new Error('Не удалось загрузить курс')
                 }
 
                 const courseData: Course = await courseResponse.json()
                 const modulesData: Module[] = await modulesResponse.json()
+                let overview: Progress | null = null
+                if (!preview) {
+                    const response = await fetch(`${courseUrl}/progress`, { headers, signal })
+                    if (!response.ok) throw new Error('Не удалось загрузить прогресс курса')
+                    overview = await response.json()
+                }
                 if (signal.aborted) return
 
                 setCourse(courseData)
                 setModules(modulesData)
-                void openFirstLesson(modulesData)
+                setInitialProgress(overview)
+                setProgress(overview)
+                const next = overview?.lessons.find(lesson => lesson.status !== 'COMPLETED')
+                if (next) {
+                    const nextModuleLessons = await loadModuleLessons(next.moduleId, signal)
+                    if (signal.aborted || manualSelection.current) return
+                    setExpandedModule(next.moduleId)
+                    setInitialLessonStatus(null)
+                    const nextLesson = nextModuleLessons?.find(lesson => lesson.id === next.lessonId)
+                    if (nextLesson) openLesson(next.moduleId, nextLesson)
+                } else void openFirstLesson(modulesData)
             } catch (error) {
                 if (signal.aborted) return
                 console.error('[STUDENT COURSE] Ошибка:', error)
@@ -161,7 +190,39 @@ function StudentCourse({ courseId, preview }: { courseId: string; preview: boole
             controller.abort()
             requests.clear()
         }
-    }, [courseUrl, courseLoadAttempt, loadModuleLessons, openLesson, viewSuffix])
+    }, [courseId, courseUrl, courseLoadAttempt, loadModuleLessons, navigate, openLesson, preview, viewSuffix])
+
+    const selectedLessonId = selectedLesson?.id
+    const selectedModuleId = selectedLesson?.moduleId
+    const activityUrl = selectedLessonId && selectedModuleId
+        ? `${courseUrl}/modules/${selectedModuleId}/lessons/${selectedLessonId}/activity` : ''
+
+    useEffect(() => {
+        if (preview || !activityUrl) return
+        const controller = new AbortController()
+        const headers = { Authorization: `Bearer ${localStorage.getItem('token')}` }
+        void fetch(activityUrl, { method: 'PUT', headers, signal: controller.signal })
+            .then(response => { if (response.ok && !controller.signal.aborted) refreshProgress() })
+            .catch(() => { /* The lesson itself remains open if recording the visit fails. */ })
+        return () => controller.abort()
+    }, [activityUrl, preview, refreshProgress])
+
+    async function completeLesson() {
+        if (!activityUrl) return
+        setActivityError('')
+        setCompleting(true)
+        try {
+            const response = await fetch(`${activityUrl}?complete=true`, {
+                method: 'PUT', headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+            })
+            if (!response.ok) throw new Error('Не удалось завершить урок')
+            refreshProgress()
+        } catch {
+            setActivityError('Не удалось завершить урок. Повторите попытку.')
+        } finally {
+            setCompleting(false)
+        }
+    }
 
     function toggleModule(moduleId: string) {
         manualSelection.current = true
@@ -187,6 +248,7 @@ function StudentCourse({ courseId, preview }: { courseId: string; preview: boole
         manualSelection.current = true
         setInitialLessonStatus(null)
         if (selectedLesson?.id === lesson.id) return
+        setActivityError('')
 
         openLesson(moduleId, lesson)
     }
@@ -224,6 +286,20 @@ function StudentCourse({ courseId, preview }: { courseId: string; preview: boole
         )
     }
 
+    const lessonProgress = progress?.lessons.find(item => item.lessonId === selectedLessonId)
+    const lessonIndex = progress?.lessons.findIndex(item => item.lessonId === selectedLessonId) ?? -1
+    const nextLesson = lessonIndex >= 0 ? progress?.lessons[lessonIndex + 1] : undefined
+
+    async function openNextLesson() {
+        const signal = courseRequest.current?.signal
+        if (!nextLesson || !signal || signal.aborted) return
+        const nextLessons = lessons[nextLesson.moduleId] ?? await loadModuleLessons(nextLesson.moduleId, signal)
+        const lesson = nextLessons?.find(item => item.id === nextLesson.lessonId)
+        if (signal.aborted) return
+        setExpandedModule(nextLesson.moduleId)
+        if (lesson) selectLesson(nextLesson.moduleId, lesson)
+    }
+
     return (
         <div className="min-h-screen bg-[#0b0b12] text-white">
             <header className="border-b border-white/10 bg-[#101019]">
@@ -256,6 +332,12 @@ function StudentCourse({ courseId, preview }: { courseId: string; preview: boole
                     <h2 className="text-3xl font-bold">
                         {course.title}
                     </h2>
+                    {!preview && <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
+                        <div className="w-full max-w-md"><CourseProgress courseId={courseId} revision={progressRevision}
+                            initial={initialProgress} onLoad={setProgress} /></div>
+                        <UnenrollButton courseId={courseId} title={course.title}
+                            onUnenrolled={() => navigate(`/courses/${courseId}`, { replace: true })} />
+                    </div>}
                 </div>
 
                 <div className="grid items-start gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
@@ -266,25 +348,40 @@ function StudentCourse({ courseId, preview }: { courseId: string; preview: boole
                         loadingModules={loadingModules}
                         moduleErrors={moduleErrors}
                         selectedLessonId={selectedLesson?.id ?? null}
+                        progress={progress}
                         onToggleModule={toggleModule}
                         onRetryModule={requestModuleLessons}
                         onOpenLesson={selectLesson}
                     />
 
                     {selectedLesson ? (
-                        <section className="min-w-0 rounded-2xl border border-white/10
+                        <section key={selectedLesson.id} className="min-w-0 rounded-2xl border border-white/10
                             bg-[#12121d] p-4 sm:p-8">
                             <h3 className="mb-6 text-2xl font-bold wrap-break-word">
                                 {selectedLesson.title}
                             </h3>
 
                             <StudentLessonTabs
-                                key={selectedLesson.id}
                                 courseId={courseId}
                                 moduleId={selectedLesson.moduleId}
                                 lessonId={selectedLesson.id}
                                 preview={preview}
+                                onProgressChange={refreshProgress}
                             />
+                            {lessonProgress && <footer className="mt-6 flex flex-wrap items-center gap-3 border-t border-white/10 pt-4">
+                                <span className={lessonProgress.status === 'COMPLETED' ? 'text-sm text-emerald-300' : 'text-sm text-gray-400'}>
+                                    {learningStatusLabels[lessonProgress.status]}
+                                </span>
+                                {lessonProgress.canCompleteManually && lessonProgress.status !== 'COMPLETED' && (
+                                    <Button disabled={completing} onClick={() => void completeLesson()}>Завершить урок</Button>
+                                )}
+                                {nextLesson && (
+                                    <Button onClick={() => void openNextLesson()}>Следующий урок →</Button>
+                                )}
+                                {activityError && <span role="alert" className="text-sm text-rose-300">{activityError}</span>}
+                            </footer>}
+                            <TaskDiscussion title="Обсуждение урока"
+                                path={`/api/courses/${courseId}/modules/${selectedLesson.moduleId}/lessons/${selectedLesson.id}/comments`} />
                         </section>
                     ) : (
                         <p

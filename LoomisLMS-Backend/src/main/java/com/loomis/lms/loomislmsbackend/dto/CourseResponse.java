@@ -10,15 +10,27 @@ public record CourseResponse(
         String title,
         String description,
         LocalDateTime createdAt,
-        Boolean published
+        Boolean published,
+        Boolean privateCourse,
+        String subject,
+        String author,
+        Double rating
 ) {
     public static CourseResponse from(Course course) {
+        return from(course, null);
+    }
+
+    public static CourseResponse from(Course course, Double rating) {
         return new CourseResponse(
                 course.getId(),
                 course.getTitle(),
                 course.getDescription(),
                 course.getCreatedAt(),
-                course.isPublished()
+                course.isPublished(),
+                course.isPrivateCourse(),
+                course.getSubject(),
+                course.getTeacher().getFirstName() + " " + course.getTeacher().getLastName(),
+                rating
         );
     }
 }

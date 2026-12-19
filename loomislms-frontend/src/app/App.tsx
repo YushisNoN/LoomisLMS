@@ -12,6 +12,10 @@ import LessonPage from '../pages/LessonPage'
 import MarkdownTestPage from '../pages/MarkdownTestPage'
 import StudentCoursePage from '../pages/StudentCoursePage'
 import ProfilePage from '../pages/ProfilePage'
+import CourseSyllabusPage from '../pages/CourseSyllabusPage'
+import AnalyticsPage from '../pages/AnalyticsPage'
+import ModerationPage from '../pages/ModerationPage'
+import HelpPage from '../pages/HelpPage'
 
 function App() {
     return (
@@ -19,14 +23,18 @@ function App() {
             <Routes>
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/register" element={<RegisterPage />} />
+                <Route path="/courses" element={<DashboardPage showCourses />} />
+                <Route path="/courses/:id" element={<CourseSyllabusPage />} />
+                <Route path="/help" element={<HelpPage />} />
 
                 <Route element={<ProtectedRoute />}>
                     <Route path="/dashboard" element={<DashboardPage />} />
                     <Route path="/profile" element={<ProfilePage />} />
-                    <Route path="/courses" element={<DashboardPage showCourses />} />
-                    <Route path="/courses/:id" element={<StudentCoursePage />} />
+                    <Route path="/moderation" element={<ModerationPage />} />
+                    <Route path="/learn/courses/:id" element={<StudentCoursePage />} />
                     <Route element={<TeacherRoute />}>
                         <Route path="/teacher" element={<TeacherPage />} />
+                        <Route path="/teacher/analytics" element={<AnalyticsPage />} />
 
                         <Route path="/teacher/courses/:id" element={<CoursePage />} />
 

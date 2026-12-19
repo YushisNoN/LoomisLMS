@@ -24,6 +24,8 @@ public class ModuleService {
 
     @Autowired
     private CourseRepository courseRepository;
+    @Autowired
+    private CourseContentDeletion contentDeletion;
 
     public List<Module> getCourseModules(UUID courseId, UUID teacherId) {
         checkCourseOwnership(courseId, teacherId);
@@ -53,6 +55,20 @@ public class ModuleService {
         return moduleRepository.save(module);
     }
 
+    @Transactional
+    public Module updateModule(UUID courseId, UUID moduleId, ModuleRequest request, UUID teacherId) {
+        checkCourseOwnership(courseId, teacherId);
+        Module module = moduleRepository.findByIdAndCourse_Id(moduleId, courseId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Модуль не найден"));
+        if (request.title() == null || request.title().isBlank() || request.title().strip().length() > 150) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Укажите название модуля длиной до 150 символов");
+        }
+        module.setTitle(request.title().strip());
+        module.setDescription(request.description());
+        return module;
+    }
+
+    @Transactional
     public void deleteModule(UUID courseId, UUID moduleId, UUID teacherId) {
         checkCourseOwnership(courseId, teacherId);
 
@@ -63,6 +79,7 @@ public class ModuleService {
                         "Модуль не найден"
                 ));
 
+        contentDeletion.removeLessonFiles(module.getLessons());
         moduleRepository.delete(module);
     }
 
@@ -99,7 +116,7 @@ public class ModuleService {
     }
 
     private Course checkCourseOwnership(UUID courseId, UUID teacherId) {
-        return courseRepository.findByIdAndTeacher_Id(courseId, teacherId)
+        return courseRepository.findManageableById(courseId, teacherId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Курс не найден"

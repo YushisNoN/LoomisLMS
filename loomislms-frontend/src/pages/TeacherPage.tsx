@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useAuth } from '../context/AuthContext'
 import Button from '../components/ui/Button'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 
 interface Course {
     id: string
@@ -18,6 +18,8 @@ function TeacherPage() {
 
     const [title, setTitle] = useState('')
     const [description, setDescription] = useState('')
+    const [privateCourse, setPrivateCourse] = useState(false)
+    const [accessCode, setAccessCode] = useState('')
     const [isCreating, setIsCreating] = useState(false)
     const [error, setError] = useState('')
     const [success, setSuccess] = useState('')
@@ -33,7 +35,7 @@ function TeacherPage() {
             const token = localStorage.getItem('token')
 
             const response = await fetch(
-                'http://localhost:8080/api/courses/my',
+                `http://localhost:8080/api/courses/my`,
                 {
                     headers: {
                         Authorization: `Bearer ${token}`,
@@ -73,7 +75,7 @@ function TeacherPage() {
             const token = localStorage.getItem('token')
 
             const response = await fetch(
-                'http://localhost:8080/api/courses',
+                `http://localhost:8080/api/courses`,
                 {
                     method: 'POST',
                     headers: {
@@ -83,6 +85,8 @@ function TeacherPage() {
                     body: JSON.stringify({
                         title,
                         description,
+                        privateCourse,
+                        accessCode: privateCourse ? accessCode : null,
                     }),
                 }
             )
@@ -94,7 +98,9 @@ function TeacherPage() {
 
             setTitle('')
             setDescription('')
-            setSuccess('Курс успешно создан!')
+            setSuccess(privateCourse ? `Курс создан. Код для учеников: ${accessCode}` : 'Курс успешно создан!')
+            setPrivateCourse(false)
+            setAccessCode('')
 
             await loadCourses()
         } catch (err) {
@@ -157,10 +163,6 @@ function TeacherPage() {
         }
     }
 
-    const totalCourses = courses.length
-    const publishedCourses = courses.filter((course) => course.published).length
-    const draftCourses = totalCourses - publishedCourses
-
     return (
         <div className="min-h-screen bg-[#0b0b12] text-white">
             <div className="flex min-h-screen">
@@ -196,15 +198,9 @@ function TeacherPage() {
                             Мои курсы
                         </div>
 
-                        <div className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm text-gray-400 transition hover:bg-white/5 hover:text-white">
-                            <span>✓</span>
-                            Задания
-                        </div>
-
-                        <div className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm text-gray-400 transition hover:bg-white/5 hover:text-white">
-                            <span>♙</span>
-                            Ученики
-                        </div>
+                        <Link to="/teacher/analytics" className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm text-gray-400 transition hover:bg-white/5 hover:text-white">
+                            <span aria-hidden="true">▥</span> Аналитика
+                        </Link>
                     </nav>
 
                     <div className="mt-auto border-t border-white/10 pt-6">
@@ -230,6 +226,9 @@ function TeacherPage() {
                             </div>
 
                             <div className="flex flex-wrap items-center gap-3">
+                                <Link to="/teacher/analytics" className="rounded-xl border border-white/10 px-4 py-2 text-sm text-violet-200 hover:bg-white/5 lg:hidden">
+                                    Аналитика
+                                </Link>
                                 <div className="hidden text-right sm:block">
                                     <p className="text-sm font-medium">
                                         {user?.name}
@@ -299,41 +298,6 @@ function TeacherPage() {
                             </div>
                         </section>
 
-                        {/* Statistics */}
-                        <section className="mb-10">
-                            <div className="mb-5">
-                                <h3 className="text-lg font-semibold">
-                                    Моя статистика
-                                </h3>
-                            </div>
-
-                            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                                <StatCard
-                                    icon="◷"
-                                    label="Черновики"
-                                    value={String(draftCourses)}
-                                />
-
-                                <StatCard
-                                    icon="✓"
-                                    label="Опубликовано"
-                                    value={String(publishedCourses)}
-                                />
-
-                                <StatCard
-                                    icon="♙"
-                                    label="Ученики"
-                                    value="0"
-                                />
-
-                                <StatCard
-                                    icon="▤"
-                                    label="Всего курсов"
-                                    value={String(totalCourses)}
-                                />
-                            </div>
-                        </section>
-
                         {/* Create course */}
                         <section className="mb-8 rounded-2xl border border-white/10 bg-[#12121d] p-6">
                             <div className="mb-6">
@@ -360,6 +324,27 @@ function TeacherPage() {
                                         required
                                         className="w-full rounded-xl border border-white/10 bg-[#0b0b12] px-4 py-3 text-sm text-white outline-none transition placeholder:text-gray-600 focus:border-violet-500"
                                     />
+                                </div>
+
+                                <div className="space-y-3 rounded-xl border border-white/10 p-4">
+                                    <label className="flex items-center gap-3 text-sm text-gray-300">
+                                        <input type="checkbox" checked={privateCourse}
+                                            onChange={event => setPrivateCourse(event.target.checked)} />
+                                        Приватный курс с кодом доступа
+                                    </label>
+                                    {privateCourse && (
+                                        <div className="flex flex-wrap gap-2">
+                                            <input value={accessCode} onChange={event => setAccessCode(event.target.value)}
+                                                minLength={4} maxLength={6} pattern="[A-Za-z0-9]{4,6}"
+                                                required placeholder="4–6 латинских букв или цифр"
+                                                className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#0b0b12] px-4 py-2 text-sm" />
+                                            <Button type="button" variant="secondary" onClick={() => {
+                                                const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+                                                const bytes = crypto.getRandomValues(new Uint8Array(6))
+                                                setAccessCode(Array.from(bytes, byte => alphabet[byte % alphabet.length]).join(''))
+                                            }}>Сгенерировать код</Button>
+                                        </div>
+                                    )}
                                 </div>
 
                                 <div>
@@ -508,32 +493,6 @@ function TeacherPage() {
                     </div>
                 </main>
             </div>
-        </div>
-    )
-}
-
-interface StatCardProps {
-    icon: string
-    label: string
-    value: string
-}
-
-function StatCard({ icon, label, value }: StatCardProps) {
-    return (
-        <div className="rounded-2xl border border-white/10 bg-[#12121d] p-5 transition hover:border-violet-500/30">
-            <div className="mb-5 flex items-center justify-between">
-                <p className="text-sm text-gray-400">
-                    {label}
-                </p>
-
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-500/10 text-lg text-violet-300">
-                    {icon}
-                </div>
-            </div>
-
-            <p className="text-3xl font-bold">
-                {value}
-            </p>
         </div>
     )
 }

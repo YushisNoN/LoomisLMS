@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import Button from '../components/ui/Button'
 
 interface Course {
     id: string
@@ -11,18 +13,44 @@ interface Course {
 }
 
 function ProfilePage() {
-    const { user } = useAuth()
+    const { user, logout } = useAuth()
     const navigate = useNavigate()
 
     const [courses, setCourses] = useState<Course[]>([])
     const [isLoading, setIsLoading] = useState(true)
     const [error, setError] = useState('')
+    const [deleting, setDeleting] = useState(false)
+    const [deletionError, setDeletionError] = useState('')
+
+    async function deleteAccount(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault()
+        const fields = new FormData(event.currentTarget)
+        if (!window.confirm('Удалить аккаунт и личные результаты?')) return
+        setDeleting(true)
+        setDeletionError('')
+        try {
+            const response = await fetch('http://localhost:8080/api/auth/me', {
+                method: 'DELETE',
+                headers: { Authorization: `Bearer ${localStorage.getItem('token')}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ password: fields.get('password') }),
+            })
+            if (!response.ok) {
+                const failure = await response.json().catch(() => null)
+                throw new Error(failure?.detail || 'Не удалось удалить аккаунт')
+            }
+            await logout()
+            navigate('/login', { replace: true })
+        } catch (reason) {
+            setDeletionError(reason instanceof Error ? reason.message : 'Не удалось удалить аккаунт')
+        } finally { setDeleting(false) }
+    }
 
     const isTeacher = user?.role === 'TEACHER'
 
     const roleName = {
         STUDENT: 'Студент',
         TEACHER: 'Преподаватель',
+        MODERATOR: 'Модератор',
         ADMIN: 'Администратор',
     }[user?.role ?? 'STUDENT'] ?? 'Пользователь'
 
@@ -42,8 +70,8 @@ function ProfilePage() {
                 const token = localStorage.getItem('token')
 
                 const endpoint = isTeacher
-                    ? 'http://localhost:8080/api/courses/my'
-                    : 'http://localhost:8080/api/courses'
+                    ? `http://localhost:8080/api/courses/my`
+                    : `http://localhost:8080/api/courses`
 
                 const response = await fetch(endpoint, {
                     headers: {
@@ -355,6 +383,18 @@ function ProfilePage() {
                     </div>
                 </section>
 
+                <details className="mt-8 rounded-xl border border-white/10 p-4">
+                    <summary className="cursor-pointer text-sm text-rose-300">Удаление аккаунта</summary>
+                    <form onSubmit={deleteAccount} className="mt-4 max-w-sm space-y-3">
+                        <p className="text-sm text-gray-300">Введите пароль. Опубликованные курсы сохранятся с обезличенным автором.</p>
+                        <label className="block text-sm">Пароль
+                            <input name="password" type="password" autoComplete="current-password" required maxLength={72}
+                                className="mt-1 block w-full rounded-lg border border-white/10 bg-[#0b0b12] p-2" />
+                        </label>
+                        {deletionError && <p role="alert" className="text-sm text-rose-300">{deletionError}</p>}
+                        <Button type="submit" variant="danger" size="sm" disabled={deleting}>Удалить аккаунт</Button>
+                    </form>
+                </details>
                 <footer className="
                     mt-10 border-t border-white/10
                     pt-6 text-center text-xs text-gray-600

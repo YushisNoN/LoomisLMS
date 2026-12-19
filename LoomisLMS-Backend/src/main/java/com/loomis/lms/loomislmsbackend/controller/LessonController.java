@@ -5,6 +5,7 @@ import com.loomis.lms.loomislmsbackend.dto.LessonOrderRequest;
 import com.loomis.lms.loomislmsbackend.dto.LessonRequest;
 import com.loomis.lms.loomislmsbackend.dto.LessonResponse;
 import com.loomis.lms.loomislmsbackend.services.LessonService;
+import com.loomis.lms.loomislmsbackend.services.CourseProgressService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -21,6 +22,20 @@ public class LessonController {
 
     @Autowired
     private LessonService lessonService;
+    @Autowired
+    private CourseProgressService progressService;
+
+    @PutMapping("/{lessonId}/activity")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void recordActivity(@PathVariable UUID courseId, @PathVariable UUID moduleId, @PathVariable UUID lessonId,
+                               @RequestParam(defaultValue = "false") boolean complete, Authentication authentication) {
+        if (authentication.getAuthorities().stream().noneMatch(role -> role.getAuthority().equals("ROLE_STUDENT"))) {
+            throw new org.springframework.security.access.AccessDeniedException("Недостаточно прав");
+        }
+        UUID studentId = UUID.fromString(authentication.getName());
+        lessonService.getStudentLesson(courseId, moduleId, lessonId, studentId);
+        progressService.recordActivity(courseId, lessonId, studentId, complete);
+    }
 
     @GetMapping
     public List<LessonResponse> getLessons(@PathVariable UUID courseId, @PathVariable UUID moduleId, Authentication authentication) {
@@ -113,9 +128,7 @@ public class LessonController {
     }
 
     @GetMapping("/student")
-    public List<LessonResponse> getStudentLessons(@PathVariable UUID courseId, @PathVariable UUID moduleId, Authentication authentication) throws AccessDeniedException {
-        requireStudent(authentication);
-
+    public List<LessonResponse> getStudentLessons(@PathVariable UUID courseId, @PathVariable UUID moduleId) {
         return lessonService.getPublishedModuleLessons(courseId, moduleId)
                 .stream()
                 .map(LessonResponse::from)

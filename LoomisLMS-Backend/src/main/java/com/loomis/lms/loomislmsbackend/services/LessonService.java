@@ -30,6 +30,12 @@ public class LessonService {
     @Autowired
     private CourseRepository courseRepository;
 
+    @Autowired
+    private EnrollmentService enrollmentService;
+
+    @Autowired
+    private CourseContentDeletion contentDeletion;
+
     public List<Lesson> getModuleLessons(UUID courseId, UUID moduleId, UUID teacherId) {
         checkModuleOwnership(courseId, moduleId, teacherId);
 
@@ -55,10 +61,12 @@ public class LessonService {
         return lessonRepository.save(lesson);
     }
 
+    @Transactional
     public void deleteLesson(UUID courseId, UUID moduleId, UUID lessonId, UUID teacherId) {
         checkModuleOwnership(courseId, moduleId, teacherId);
 
         Lesson lesson = findLesson(moduleId, lessonId);
+        contentDeletion.removeLessonFiles(List.of(lesson));
 
         lessonRepository.delete(lesson);
     }
@@ -103,7 +111,7 @@ public class LessonService {
     }
 
     private Module checkModuleOwnership(UUID courseId, UUID moduleId, UUID teacherId) {
-        courseRepository.findByIdAndTeacher_Id(courseId, teacherId)
+        courseRepository.findManageableById(courseId, teacherId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Курс не найден"
@@ -156,10 +164,15 @@ public class LessonService {
         return findLesson(moduleId, lessonId);
     }
 
+    public Lesson getStudentLesson(UUID courseId, UUID moduleId, UUID lessonId, UUID studentId) {
+        enrollmentService.requireEnrollment(studentId, courseId);
+        return getPublishedLesson(courseId, moduleId, lessonId);
+    }
+
     public Lesson getLessonForFileAccess(UUID courseId, UUID moduleId, UUID lessonId, UUID userId, boolean isTeacher) {
         if (isTeacher) {
             return getLesson(courseId, moduleId, lessonId, userId);
         }
-        return getPublishedLesson(courseId, moduleId, lessonId);
+        return getStudentLesson(courseId, moduleId, lessonId, userId);
     }
 }

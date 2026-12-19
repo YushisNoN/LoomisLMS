@@ -2,12 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import Button from '../ui/Button'
 
+import type { TaskOutcome } from './lessonTasks'
+
 interface Props {
     courseId: string
     moduleId: string
     lessonId: string
     taskId: string
     preview: boolean
+    onOutcomeChange?: (taskId: string, outcome: TaskOutcome) => void
 }
 
 interface StudentQuestion {
@@ -111,7 +114,7 @@ function QuestionReview({ result }: { result: QuestionResult }) {
     )
 }
 
-function StudentTest({ courseId, moduleId, lessonId, taskId, preview }: Props) {
+function StudentTest({ courseId, moduleId, lessonId, taskId, preview, onOutcomeChange }: Props) {
     const courseUrl = `http://localhost:8080/api/courses/${courseId}`
     const lessonUrl = `${courseUrl}/modules/${moduleId}/lessons/${lessonId}`
     const testUrl = `${lessonUrl}/tasks/${taskId}/questions/student`
@@ -234,6 +237,11 @@ function StudentTest({ courseId, moduleId, lessonId, taskId, preview }: Props) {
             const testResult: TestResult = await response.json()
             if (!signal.aborted) {
                 setResult(testResult)
+                if (!preview && testResult.totalQuestions > 0) {
+                    const outcome = testResult.correctCount === testResult.totalQuestions ? 'PASSED'
+                        : testResult.correctCount > 0 ? 'PARTIAL' : 'INCORRECT'
+                    onOutcomeChange?.(taskId, outcome)
+                }
                 setSubmitStatus('saved')
             }
         } catch {

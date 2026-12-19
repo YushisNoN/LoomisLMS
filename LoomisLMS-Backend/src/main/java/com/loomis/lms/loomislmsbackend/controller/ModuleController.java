@@ -50,6 +50,13 @@ public class ModuleController {
         moduleService.deleteModule(courseId, moduleId, teacherId);
     }
 
+    @PutMapping("/{moduleId}")
+    public ModuleResponse updateModule(@PathVariable UUID courseId, @PathVariable UUID moduleId,
+                                       @RequestBody ModuleRequest request, Authentication authentication) {
+        return ModuleResponse.from(moduleService.updateModule(courseId, moduleId, request,
+                UUID.fromString(authentication.getName())));
+    }
+
     @PutMapping("/order")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void reorderModules(@PathVariable UUID courseId, @RequestBody ModuleOrderRequest request, Authentication authentication) {
@@ -74,9 +81,7 @@ public class ModuleController {
     }
 
     @GetMapping("/student")
-    public List<ModuleResponse> getStudentModules(@PathVariable UUID courseId, Authentication authentication) throws AccessDeniedException {
-        requireStudent(authentication);
-
+    public List<ModuleResponse> getStudentModules(@PathVariable UUID courseId) {
         return moduleService.getPublishedCourseModules(courseId)
                 .stream()
                 .map(ModuleResponse::from)

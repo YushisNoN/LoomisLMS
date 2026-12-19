@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import LessonTaskEditor from '../components/lesson/LessonTaskEditor'
+import TaskDiscussion from '../components/lesson/TaskDiscussion'
 import Button from '../components/ui/Button'
 
 interface Lesson {
@@ -11,10 +12,10 @@ interface Lesson {
 function LessonPage() {
     const { id, moduleId, lessonId } = useParams()
     const lessonUrl = `http://localhost:8080/api/courses/${id}/modules/${moduleId}/lessons/${lessonId}`
-    return <LessonDetails key={lessonUrl} lessonUrl={lessonUrl} courseId={id} />
+    return <LessonDetails key={lessonUrl} lessonUrl={lessonUrl} courseId={id} moduleId={moduleId} lessonId={lessonId} />
 }
 
-function LessonDetails({ lessonUrl, courseId }: { lessonUrl: string, courseId?: string }) {
+function LessonDetails({ lessonUrl, courseId, moduleId, lessonId }: { lessonUrl: string, courseId?: string, moduleId?: string, lessonId?: string }) {
     const [lesson, setLesson] = useState<Lesson | null>(null)
     const [title, setTitle] = useState('')
     const [saving, setSaving] = useState(false)
@@ -93,7 +94,9 @@ function LessonDetails({ lessonUrl, courseId }: { lessonUrl: string, courseId?: 
                             {saving ? 'Сохраняем…' : 'Сохранить название'}
                         </Button>
                     </form>
-                    <LessonTaskEditor lessonUrl={lessonUrl} />
+                    <LessonTaskEditor lessonUrl={lessonUrl} courseId={courseId} moduleId={moduleId} lessonId={lessonId} />
+                    <TaskDiscussion key={lessonId} title="Обсуждение урока"
+                        path={`/api/courses/${courseId}/modules/${moduleId}/lessons/${lessonId}/comments`} />
                 </div>
             )}
         </main>

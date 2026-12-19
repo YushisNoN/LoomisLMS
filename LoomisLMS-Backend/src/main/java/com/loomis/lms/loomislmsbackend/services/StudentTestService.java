@@ -34,7 +34,6 @@ public class StudentTestService {
 
     private final LessonService lessonService;
     private final LessonTaskService taskService;
-    private final EnrollmentService enrollmentService;
     private final TestQuestionRepository questionRepository;
     private final TestAttemptRepository attemptRepository;
     private final UserRepository userRepository;
@@ -42,14 +41,12 @@ public class StudentTestService {
     public StudentTestService(
             LessonService lessonService,
             LessonTaskService taskService,
-            EnrollmentService enrollmentService,
             TestQuestionRepository questionRepository,
             TestAttemptRepository attemptRepository,
             UserRepository userRepository
     ) {
         this.lessonService = lessonService;
         this.taskService = taskService;
-        this.enrollmentService = enrollmentService;
         this.questionRepository = questionRepository;
         this.attemptRepository = attemptRepository;
         this.userRepository = userRepository;
@@ -141,9 +138,7 @@ public class StudentTestService {
     }
 
     private Lesson requireEnrolledLesson(UUID courseId, UUID moduleId, UUID lessonId, UUID studentId) {
-        Lesson lesson = lessonService.getPublishedLesson(courseId, moduleId, lessonId);
-        enrollmentService.requireEnrollment(studentId, courseId);
-        return lesson;
+        return lessonService.getStudentLesson(courseId, moduleId, lessonId, studentId);
     }
 
     private QuestionResult gradeQuestion(TestQuestion question, Answer answer) {

@@ -1,13 +1,16 @@
 
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import Button from '../components/ui/Button'
 
 interface Course {
     id: string
     title: string
     description: string | null
     createdAt: string
+    subject?: string | null
+    privateCourse?: boolean
 }
 
 
@@ -28,6 +31,7 @@ interface Module {
 }
 
 const API_URL = 'http://localhost:8080'
+const fieldClass = 'w-full rounded-lg border border-white/10 bg-[#0b0b12] px-3 py-2 text-sm'
 
 function CoursePage() {
     const { id } = useParams()
@@ -37,6 +41,8 @@ function CoursePage() {
     const [modules, setModules] = useState<Module[]>([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
+    const [savingSettings, setSavingSettings] = useState(false)
+    const [deletingCourse, setDeletingCourse] = useState(false)
 
     const [expandedModules, setExpandedModules] = useState<string[]>([])
 
@@ -68,6 +74,63 @@ function CoursePage() {
 
         const data: Course = await response.json()
         setCourse(data)
+    }
+
+    async function saveCourseSettings(event: React.FormEvent<HTMLFormElement>) {
+        event.preventDefault()
+        setSavingSettings(true)
+        setError('')
+        const fields = new FormData(event.currentTarget)
+        try {
+            const reply = await fetch(`${API_URL}/api/courses/${id}`, {
+                method: 'PUT', headers,
+                body: JSON.stringify({
+                    title: fields.get('title'), subject: fields.get('subject'), description: fields.get('description'),
+                    privateCourse: fields.has('privateCourse'), accessCode: fields.get('accessCode'),
+                }),
+            })
+            if (!reply.ok) throw new Error('Не удалось сохранить курс. Проверьте название и код доступа.')
+            setCourse(await reply.json())
+        } catch (reason) {
+            setError(reason instanceof Error ? reason.message : 'Не удалось сохранить курс')
+        } finally {
+            setSavingSettings(false)
+        }
+    }
+
+    async function removeCourse() {
+        if (!course || !window.confirm(`Удалить курс «${course.title}» вместе с модулями, уроками и результатами?`)) return
+        setDeletingCourse(true)
+        setError('')
+        try {
+            const reply = await fetch(`${API_URL}/api/courses/${id}`, { method: 'DELETE', headers })
+            if (!reply.ok) throw new Error('Не удалось удалить курс')
+            navigate('/teacher', { replace: true })
+        } catch (reason) {
+            setError(reason instanceof Error ? reason.message : 'Не удалось удалить курс')
+        } finally {
+            setDeletingCourse(false)
+        }
+    }
+
+    async function saveModuleSettings(event: React.FormEvent<HTMLFormElement>, moduleId: string) {
+        event.preventDefault()
+        setSavingSettings(true)
+        setError('')
+        const fields = new FormData(event.currentTarget)
+        try {
+            const response = await fetch(`${API_URL}/api/courses/${id}/modules/${moduleId}`, {
+                method: 'PUT', headers,
+                body: JSON.stringify({ title: fields.get('title'), description: fields.get('description') }),
+            })
+            if (!response.ok) throw new Error('Не удалось сохранить модуль')
+            const updated: Omit<Module, 'lessons'> = await response.json()
+            setModules(current => current.map(module => module.id === moduleId ? { ...module, ...updated } : module))
+        } catch (reason) {
+            setError(reason instanceof Error ? reason.message : 'Не удалось сохранить модуль')
+        } finally {
+            setSavingSettings(false)
+        }
     }
 
     async function loadModules() {
@@ -381,6 +444,10 @@ function CoursePage() {
                         )}
                     </div>
 
+                    <Link to={`/teacher/analytics?course=${course.id}`}
+                        className="rounded-xl border border-white/10 px-4 py-2 text-sm text-violet-200 hover:bg-white/5">
+                        Аналитика курса
+                    </Link>
                     <button
                         onClick={() => navigate('/dashboard')}
                         className="rounded-xl border border-white/10 px-4 py-2 text-sm text-gray-300 hover:bg-white/5"
@@ -394,6 +461,24 @@ function CoursePage() {
                         {error}
                     </div>
                 )}
+
+                <details className="mb-6 rounded-xl border border-white/10 bg-[#12121d] p-4">
+                    <summary className="cursor-pointer font-medium">Настройки курса</summary>
+                    <form key={JSON.stringify(course)} onSubmit={saveCourseSettings} className="mt-4 space-y-3">
+                        <label className="block text-sm">Название <input name="title" defaultValue={course.title} maxLength={150} required className={fieldClass} /></label>
+                        <label className="block text-sm">Предмет <input name="subject" defaultValue={course.subject ?? ''} maxLength={100} className={fieldClass} /></label>
+                        <label className="block text-sm">Описание <textarea name="description" defaultValue={course.description ?? ''} maxLength={1000} rows={4} className={fieldClass} /></label>
+                        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="privateCourse" defaultChecked={course.privateCourse} /> Приватный курс</label>
+                        <label className="block text-sm">Новый код доступа
+                            <input name="accessCode" pattern="[A-Za-z0-9]{4,6}" maxLength={6}
+                                placeholder="Оставьте пустым, чтобы сохранить текущий" className={fieldClass} />
+                        </label>
+                        <div className="flex flex-wrap justify-between gap-2">
+                            <Button type="submit" disabled={savingSettings || deletingCourse}>Сохранить курс</Button>
+                            <Button variant="danger" onClick={() => void removeCourse()} disabled={savingSettings || deletingCourse}>Удалить курс</Button>
+                        </div>
+                    </form>
+                </details>
 
                 <div className="mb-6 flex items-center justify-between">
                     <div>
@@ -460,6 +545,16 @@ function CoursePage() {
 
                                 {expanded && (
                                     <div className="border-t border-white/10 bg-[#0e0e17] p-5">
+                                        <details className="mb-4 rounded-lg border border-white/10 p-3">
+                                            <summary className="cursor-pointer text-sm">Редактировать модуль</summary>
+                                            <form onSubmit={event => void saveModuleSettings(event, module.id)} className="mt-3 space-y-2">
+                                                <label className="block text-sm">Название <input name="title" defaultValue={module.title}
+                                                    required maxLength={150} className={fieldClass} /></label>
+                                                <label className="block text-sm">Описание <textarea name="description" defaultValue={module.description ?? ''}
+                                                    rows={3} className={fieldClass} /></label>
+                                                <Button size="sm" type="submit" disabled={savingSettings}>Сохранить модуль</Button>
+                                            </form>
+                                        </details>
                                         <div className="mb-4 flex items-center justify-between">
                                             <h4 className="font-medium text-gray-200">
                                                 Уроки модуля

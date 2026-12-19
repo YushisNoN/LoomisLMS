@@ -4,6 +4,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
@@ -31,6 +32,21 @@ public class User {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private UserRole role = UserRole.STUDENT;
+
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean blocked;
+
+    private Instant blockedUntil;
+
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean commentsRestricted;
+
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    private int sessionVersion;
+
+    public boolean isAccessBlocked() {
+        return blocked || (blockedUntil != null && blockedUntil.isAfter(Instant.now()));
+    }
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;

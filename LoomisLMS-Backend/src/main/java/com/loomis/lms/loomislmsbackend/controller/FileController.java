@@ -1,149 +1,80 @@
 package com.loomis.lms.loomislmsbackend.controller;
 
-import com.loomis.lms.loomislmsbackend.entity.LessonFile;
+import com.loomis.lms.loomislmsbackend.repository.LessonFileRepository;
 import com.loomis.lms.loomislmsbackend.services.FileStorageService;
 import com.loomis.lms.loomislmsbackend.services.LessonService;
-import com.loomis.lms.loomislmsbackend.repository.LessonFileRepository;
-
-import org.springframework.core.io.FileSystemResource;
-import org.springframework.core.io.Resource;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
-import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
-
-import org.springframework.http.HttpRange;
-import java.io.RandomAccessFile;
-import java.io.IOException;
-import java.nio.file.Path;
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/files")
 public class FileController {
+    private final LessonFileRepository files;
+    private final FileStorageService storage;
+    private final LessonService lessons;
 
-    private final LessonFileRepository lessonFileRepository;
-    private final FileStorageService fileStorageService;
-    private final LessonService lessonService;
-
-    public FileController(LessonFileRepository lessonFileRepository, FileStorageService fileStorageService, LessonService lessonService) {
-        this.lessonFileRepository = lessonFileRepository;
-        this.fileStorageService = fileStorageService;
-        this.lessonService = lessonService;
+    public FileController(LessonFileRepository files, FileStorageService storage, LessonService lessons) {
+        this.files = files;
+        this.storage = storage;
+        this.lessons = lessons;
     }
 
-    @GetMapping("/{fileId}")
-    public ResponseEntity<Resource> getFile(@PathVariable UUID fileId, @RequestHeader(value = "Range", required = false) String rangeHeader, Authentication authentication) throws IOException {
-
-        UUID userId = UUID.fromString(authentication.getName());
-
-        boolean isTeacher = authentication.getAuthorities()
-                .stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_TEACHER"));
-
-        LessonFile file = lessonFileRepository.findById(fileId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Файл не найден"
-                ));
-
+    @RequestMapping(path = "/{fileId}", method = {RequestMethod.GET, RequestMethod.HEAD})
+    public ResponseEntity<StreamingResponseBody> getFile(@PathVariable UUID fileId,
+            @RequestHeader(value = HttpHeaders.RANGE, required = false) String range,
+            HttpServletRequest request, Authentication authentication) {
+        var file = files.findById(fileId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Файл не найден"));
         var lesson = file.getLesson();
         var module = lesson.getModule();
-        var course = module.getCourse();
+        boolean teacher = authentication.getAuthorities().stream().anyMatch(role -> role.getAuthority().equals("ROLE_TEACHER"));
+        lessons.getLessonForFileAccess(module.getCourse().getId(), module.getId(), lesson.getId(),
+                UUID.fromString(authentication.getName()), teacher);
 
-        lessonService.getLessonForFileAccess(
-                course.getId(),
-                module.getId(),
-                lesson.getId(),
-                userId,
-                isTeacher
-        );
-
-        var path = fileStorageService.getFilePath(file.getStoredName());
-
-        if (!Files.exists(path)) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Файл не найден на диске"
-            );
+        if (!file.isStoredInDatabase() && storage.importLegacy(fileId) == FileStorageService.ImportResult.SOURCE_MISSING) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Исходный файл не найден в uploads");
         }
 
-        MediaType mediaType = MediaType.parseMediaType(file.getContentType());
-
-        long fileSize = Files.size(path);
-
-        if (rangeHeader == null || !rangeHeader.startsWith("bytes=")) {
-            Resource resource = new FileSystemResource(path);
-
-            return ResponseEntity.ok()
-                    .contentType(mediaType)
-                    .contentLength(fileSize)
-                    .header(HttpHeaders.ACCEPT_RANGES, "bytes")
-                    .header(
-                            HttpHeaders.CONTENT_DISPOSITION,
-                            ContentDisposition.inline()
-                                    .filename(file.getOriginalName())
-                                    .build()
-                                    .toString()
-                    )
-                    .body(resource);
+        long size = file.getSize();
+        var response = ResponseEntity.ok();
+        long start = 0;
+        long length = size;
+        boolean head = HttpMethod.HEAD.matches(request.getMethod());
+        if (!head && range != null && !range.isBlank()) {
+            try {
+                var ranges = HttpRange.parseRanges(range);
+                // A multi-range request can be served as a full response.
+                if (ranges.size() == 1) {
+                    var requested = ranges.get(0);
+                    if (size <= 0) throw new IllegalArgumentException();
+                    start = requested.getRangeStart(size);
+                    long end = requested.getRangeEnd(size);
+                    if (start < 0 || start >= size || end < start) throw new IllegalArgumentException();
+                    length = end - start + 1;
+                    response = ResponseEntity.status(HttpStatus.PARTIAL_CONTENT)
+                            .header(HttpHeaders.CONTENT_RANGE, "bytes " + start + "-" + end + "/" + size);
+                }
+            } catch (IllegalArgumentException ex) {
+                return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                        .header(HttpHeaders.CONTENT_RANGE, "bytes */" + size)
+                        .header(HttpHeaders.ACCEPT_RANGES, "bytes").build();
+            }
         }
-
-        String[] parts = rangeHeader.substring(6).split("-");
-
-        if (parts.length != 2) {
-            return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
-                    .header(HttpHeaders.CONTENT_RANGE, "bytes */" + fileSize)
-                    .build();
-        }
-
-        long start = parts[0].isEmpty()
-                ? 0
-                : Long.parseLong(parts[0]);
-
-        long end = parts[1].isEmpty()
-                ? fileSize - 1
-                : Long.parseLong(parts[1]);
-
-        if (start < 0 || end < start || start >= fileSize) {
-            return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
-                    .header(HttpHeaders.CONTENT_RANGE, "bytes */" + fileSize)
-                    .build();
-        }
-
-        end = Math.min(end, fileSize - 1);
-
-        long contentLength = end - start + 1;
-
-        byte[] buffer = new byte[(int) contentLength];
-
-        try (RandomAccessFile randomAccessFile =
-                     new RandomAccessFile(path.toFile(), "r")) {
-
-            randomAccessFile.seek(start);
-            randomAccessFile.readFully(buffer);
-        }
-
-        Resource resource = new org.springframework.core.io.ByteArrayResource(buffer);
-
-        return ResponseEntity.status(HttpStatus.PARTIAL_CONTENT)
-                .contentType(mediaType)
-                .contentLength(contentLength)
+        long offset = start;
+        long bytes = length;
+        StreamingResponseBody body = head ? null : output -> storage.transfer(fileId, offset, bytes, output);
+        return response.contentType(MediaType.parseMediaType(file.getContentType()))
+                .contentLength(bytes).cacheControl(CacheControl.noStore())
                 .header(HttpHeaders.ACCEPT_RANGES, "bytes")
-                .header(
-                        HttpHeaders.CONTENT_RANGE,
-                        "bytes " + start + "-" + end + "/" + fileSize
-                )
-                .header(
-                        HttpHeaders.CONTENT_DISPOSITION,
-                        ContentDisposition.inline()
-                                .filename(file.getOriginalName())
-                                .build()
-                                .toString()
-                )
-                .body(resource);
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline()
+                        .filename(file.getOriginalName(), StandardCharsets.UTF_8).build().toString())
+                .body(body);
     }
 }

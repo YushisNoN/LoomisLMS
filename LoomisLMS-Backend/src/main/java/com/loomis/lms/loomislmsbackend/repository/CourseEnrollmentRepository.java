@@ -7,12 +7,21 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.rest.core.annotation.RepositoryRestResource;
 
+import java.util.List;
 import java.util.UUID;
 
 @RepositoryRestResource(exported = false)
 public interface CourseEnrollmentRepository extends JpaRepository<CourseEnrollment, UUID> {
 
     boolean existsByCourse_IdAndStudent_Id(UUID courseId, UUID studentId);
+
+    @Modifying
+    @Query("delete from CourseEnrollment e where e.course.id = :courseId and e.student.id = :studentId")
+    void unenroll(UUID courseId, UUID studentId);
+
+    @Modifying
+    @Query("delete from CourseEnrollment e where e.course.id = :courseId")
+    void removeForCourse(UUID courseId);
 
     @Modifying
     @Query(value = """
@@ -25,4 +34,16 @@ public interface CourseEnrollmentRepository extends JpaRepository<CourseEnrollme
             @Param("courseId") UUID courseId,
             @Param("studentId") UUID studentId
     );
+
+    List<CourseEnrollment> findAllByStudent_Id(UUID studentId);
+
+    @Query("""
+            SELECT e.course.id
+            FROM CourseEnrollment e
+            WHERE e.student.id = :studentId
+        """)
+    List<UUID> findEnrolledCourseIds(@Param("studentId") UUID studentId);
+    List<CourseEnrollment> findAllByCourse_Id(UUID courseId);
+
+
 }

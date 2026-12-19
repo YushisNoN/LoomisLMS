@@ -23,6 +23,9 @@ public class LessonFile {
     @Column(nullable = false, unique = true)
     private String storedName;
 
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean storedInDatabase;
+
     @Column(nullable = false)
     private String contentType;
 

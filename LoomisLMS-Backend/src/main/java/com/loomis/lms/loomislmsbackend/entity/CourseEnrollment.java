@@ -1,9 +1,12 @@
 package com.loomis.lms.loomislmsbackend.entity;
 
 import jakarta.persistence.*;
+import lombok.Getter;
 
 import java.util.UUID;
 
+
+@Getter
 @Entity
 @Table(
         name = "course_enrollments",

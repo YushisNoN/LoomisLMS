@@ -14,10 +14,16 @@
         <module name="loomislms-backend" />
       </profile>
     </annotationProcessing>
+    <bytecodeTargetLevel>
+      <module name="loomislms-backend.main" target="17" />
+      <module name="loomislms-backend.test" target="17" />
+    </bytecodeTargetLevel>
   </component>
   <component name="JavacSettings">
     <option name="ADDITIONAL_OPTIONS_OVERRIDE">
       <module name="loomislms-backend" options="-parameters" />
+      <module name="loomislms-backend.main" options="-parameters" />
+      <module name="loomislms-backend.test" options="-parameters" />
     </option>
   </component>
 </project>

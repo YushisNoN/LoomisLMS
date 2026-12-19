@@ -35,6 +35,7 @@ export function useAuthenticatedFile(url: string) {
                 }
 
                 const blob = await response.blob()
+                if (controller.signal.aborted) return
 
                 objectUrl = URL.createObjectURL(blob)
                 setBlobUrl(objectUrl)

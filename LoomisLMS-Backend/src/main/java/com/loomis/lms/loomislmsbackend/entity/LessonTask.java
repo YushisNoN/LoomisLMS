@@ -37,6 +37,39 @@ public class LessonTask {
     @Column(columnDefinition = "TEXT")
     private String statement;
 
+    @Column(nullable = false, columnDefinition = "integer not null default 100")
+    private Integer points = 100;
+
+    @Column(nullable = false, columnDefinition = "integer not null default 2000")
+    private Integer timeLimitMs = 2000;
+
+    @Column(nullable = false, columnDefinition = "integer not null default 256")
+    private Integer memoryLimitMb = 256;
+
+    @Column(nullable = false, columnDefinition = "integer not null default 0")
+    private Integer maxAttempts = 0;
+
+    @Column(length = 30)
+    private String ejudgeProblemName;
+
+    @Column
+    private Integer ejudgeContestId;
+
+    @Setter
+    private UUID ejudgeImportId;
+
+    @Column(columnDefinition = "TEXT")
+    private String codingTestsJson = "[]";
+
+    @Column(nullable = false, length = 30, columnDefinition = "varchar(30) default 'EXACT'")
+    private String checkerMode = "EXACT";
+
+    @Column(columnDefinition = "TEXT")
+    private String customCheckerSource;
+
+    @Column(columnDefinition = "TEXT")
+    private String customValidatorSource;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "media_file_id")
     private LessonFile mediaFile;
@@ -63,6 +96,23 @@ public class LessonTask {
         this.title = title;
         this.statement = statement;
         this.mediaFile = mediaFile;
+    }
+
+    public void configureCoding(Integer points, Integer timeLimitMs, Integer memoryLimitMb,
+                                Integer maxAttempts, Integer ejudgeContestId, String ejudgeProblemName,
+                                String codingTestsJson, String checkerMode, String customCheckerSource,
+                                String customValidatorSource) {
+        this.points = points;
+        this.timeLimitMs = timeLimitMs;
+        this.memoryLimitMb = memoryLimitMb;
+        this.maxAttempts = maxAttempts;
+        this.ejudgeContestId = ejudgeContestId;
+        this.ejudgeProblemName = ejudgeProblemName == null || ejudgeProblemName.isBlank()
+                ? null : ejudgeProblemName.strip();
+        this.codingTestsJson = codingTestsJson == null ? "[]" : codingTestsJson;
+        this.checkerMode = checkerMode == null ? "EXACT" : checkerMode;
+        this.customCheckerSource = customCheckerSource;
+        this.customValidatorSource = customValidatorSource;
     }
 
     protected LessonTask() {

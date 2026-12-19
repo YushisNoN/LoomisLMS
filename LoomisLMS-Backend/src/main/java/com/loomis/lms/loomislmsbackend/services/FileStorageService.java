@@ -3,163 +3,157 @@ package com.loomis.lms.loomislmsbackend.services;
 import com.loomis.lms.loomislmsbackend.entity.Lesson;
 import com.loomis.lms.loomislmsbackend.entity.LessonFile;
 import com.loomis.lms.loomislmsbackend.repository.LessonFileRepository;
-
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
-import java.nio.file.*;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Service
 public class FileStorageService {
+    // Keep a stable on-disk chunk size. Byte ranges use these offsets for existing uploads.
+    private static final int CHUNK_SIZE = 1024 * 1024;
+    private static final int DOWNLOAD_BATCH = 4;
 
-    private final LessonFileRepository lessonFileRepository;
-    private final Path storageLocation;
+    public enum ImportResult { IMPORTED, ALREADY_STORED, SOURCE_MISSING }
+
+    private final LessonFileRepository files;
+    private final JdbcTemplate jdbc;
+    private final List<Path> legacyDirectories;
     private final long maxFileSize;
 
-    public FileStorageService(
-            LessonFileRepository lessonFileRepository,
-            @Value("${app.file-storage.location}") String location,
-            @Value("${app.file-storage.max-file-size}") long maxFileSize
-    ) throws IOException {
-
-        this.lessonFileRepository = lessonFileRepository;
-        this.storageLocation = Paths.get(location)
-                .toAbsolutePath()
-                .normalize();
+    public FileStorageService(LessonFileRepository files, JdbcTemplate jdbc,
+                              @Value("${app.file-storage.location}") String legacyLocations,
+                              @Value("${app.file-storage.max-file-size}") long maxFileSize) {
+        this.files = files;
+        this.jdbc = jdbc;
+        this.legacyDirectories = Arrays.stream(legacyLocations.split(",")).map(String::strip).filter(location -> !location.isEmpty())
+                .map(Path::of).map(path -> path.toAbsolutePath().normalize()).distinct().toList();
         this.maxFileSize = maxFileSize;
-
-        Files.createDirectories(storageLocation);
     }
 
     @Transactional
     public LessonFile storeFile(MultipartFile file, Lesson lesson) {
-
-        if (file == null || file.isEmpty()) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Файл не выбран"
-            );
-        }
-
+        if (file == null || file.isEmpty()) throw badRequest("Файл не выбран");
         if (file.getSize() > maxFileSize) {
-            throw new ResponseStatusException(
-                    HttpStatus.PAYLOAD_TOO_LARGE,
-                    "Размер файла превышает 500 МБ"
-            );
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Файл превышает допустимый размер");
         }
-
-        String originalName = file.getOriginalFilename();
-
-        if (originalName == null || originalName.isBlank()) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Некорректное имя файла"
-            );
+        String original = file.getOriginalFilename();
+        String name = original == null ? "" : original.replace('\\', '/');
+        name = name.substring(name.lastIndexOf('/') + 1);
+        int extensionStart = name.lastIndexOf('.');
+        if (extensionStart <= 0 || name.length() > 255 || name.chars().anyMatch(Character::isISOControl)) {
+            throw badRequest("Некорректное имя файла");
         }
-
-        String extension = getExtension(originalName);
-
-        String contentType = file.getContentType();
-
-        if (!isAllowedFile(extension, contentType)) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Неподдерживаемый формат файла"
-            );
-        }
-
-        String storedName = UUID.randomUUID() + "." + extension;
-
-        Path targetPath = storageLocation.resolve(storedName).normalize();
-
-        if (!targetPath.startsWith(storageLocation)) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Некорректный путь файла"
-            );
-        }
-
-        try {
-            Files.copy(
-                    file.getInputStream(),
-                    targetPath,
-                    StandardCopyOption.REPLACE_EXISTING
-            );
-        } catch (IOException e) {
-            throw new ResponseStatusException(
-                    HttpStatus.INTERNAL_SERVER_ERROR,
-                    "Не удалось сохранить файл"
-            );
-        }
-
-        LessonFile lessonFile = new LessonFile();
-        lessonFile.setOriginalName(originalName);
-        lessonFile.setStoredName(storedName);
-        lessonFile.setContentType(contentType);
-        lessonFile.setSize(file.getSize());
-        lessonFile.setLesson(lesson);
-
-        try {
-            return lessonFileRepository.save(lessonFile);
-        } catch (RuntimeException e) {
-            try {
-                Files.deleteIfExists(targetPath);
-            } catch (IOException ignored) {
-            }
-
-            throw e;
-        }
-    }
-
-    private String getExtension(String filename) {
-        int index = filename.lastIndexOf('.');
-
-        if (index < 0 || index == filename.length() - 1) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Файл должен иметь расширение"
-            );
-        }
-
-        return filename.substring(index + 1).toLowerCase();
-    }
-
-    private boolean isAllowedFile(String extension, String contentType) {
-
-        if (contentType == null) {
-            return false;
-        }
-
-        return switch (extension) {
-            case "mp4" -> contentType.equals("video/mp4");
-            case "webm" -> contentType.equals("video/webm");
-            case "pdf" -> contentType.equals("application/pdf");
-            case "pptx" -> contentType.equals(
-                    "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-            );
-            case "png" -> contentType.equals("image/png");
-            case "jpg", "jpeg" -> contentType.equals("image/jpeg");
-            case "webp" -> contentType.equals("image/webp");
-            default -> false;
+        String extension = name.substring(extensionStart + 1).toLowerCase(Locale.ROOT);
+        String contentType = switch (extension) {
+            case "mp4" -> "video/mp4";
+            case "webm" -> "video/webm";
+            case "pdf" -> "application/pdf";
+            case "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+            case "png" -> "image/png";
+            case "jpg", "jpeg" -> "image/jpeg";
+            case "webp" -> "image/webp";
+            default -> throw badRequest("Неподдерживаемый формат файла");
         };
-    }
+        if (!contentType.equals(file.getContentType())) throw badRequest("Неподдерживаемый формат файла");
 
-    public Path getFilePath(String storedName) {
-        Path path = storageLocation.resolve(storedName).normalize();
-
-        if (!path.startsWith(storageLocation)) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Некорректный путь файла"
-            );
+        LessonFile metadata = new LessonFile();
+        metadata.setOriginalName(name);
+        metadata.setStoredName(UUID.randomUUID() + "." + extension);
+        metadata.setContentType(contentType);
+        metadata.setSize(file.getSize());
+        metadata.setLesson(lesson);
+        metadata.setStoredInDatabase(true);
+        files.saveAndFlush(metadata);
+        try (InputStream input = file.getInputStream()) {
+            storeChunks(metadata, input);
+        } catch (IOException ex) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Не удалось сохранить загруженный файл", ex);
         }
-
-        return path;
+        return metadata;
     }
+
+    @Transactional
+    public ImportResult importLegacy(UUID id) {
+        LessonFile file = files.lockForImport(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Файл не найден"));
+        if (file.isStoredInDatabase()) return ImportResult.ALREADY_STORED;
+
+        Path source = findLegacySource(file.getStoredName());
+        if (source == null) return ImportResult.SOURCE_MISSING;
+        try (InputStream input = Files.newInputStream(source)) {
+            storeChunks(file, input);
+            file.setStoredInDatabase(true);
+            return ImportResult.IMPORTED;
+        } catch (IOException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Не удалось перенести файл из uploads или его размер изменился", ex);
+        }
+    }
+
+    private Path findLegacySource(String storedName) {
+        for (Path directory : legacyDirectories) {
+            Path candidate = directory.resolve(storedName).normalize();
+            if (directory.equals(candidate.getParent()) && Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS)) return candidate;
+        }
+        return null;
+    }
+
+    private void storeChunks(LessonFile file, InputStream input) throws IOException {
+        long remaining = file.getSize();
+        int number = 0;
+        while (remaining > 0) {
+            int expected = (int) Math.min(CHUNK_SIZE, remaining);
+            byte[] content = input.readNBytes(expected);
+            if (content.length != expected) throw new IOException("File ended before the recorded size");
+            jdbc.update("""
+                    insert into lesson_file_chunks (id, file_id, chunk_number, content) values (?, ?, ?, ?)
+                    """, UUID.randomUUID(), file.getId(), number++, content);
+            remaining -= expected;
+        }
+        if (input.read() != -1) throw new IOException("File exceeds the recorded size");
+    }
+
+    public void transfer(UUID fileId, long start, long length, OutputStream output) throws IOException {
+        long offset = start;
+        long remaining = length;
+        while (remaining > 0) {
+            int first = Math.toIntExact(offset / CHUNK_SIZE);
+            int last = (int) Math.min(first + DOWNLOAD_BATCH - 1L, (offset + remaining - 1) / CHUNK_SIZE);
+            List<Chunk> batch = jdbc.query("""
+                    select chunk_number, content from lesson_file_chunks
+                    where file_id = ? and chunk_number between ? and ? order by chunk_number
+                    """, (row, index) -> new Chunk(row.getInt(1), row.getBytes(2)), fileId, first, last);
+            if (batch.size() != last - first + 1) throw new IOException("Missing file chunk for " + fileId);
+            for (Chunk chunk : batch) {
+                int skip = (int) (offset % CHUNK_SIZE);
+                int expected = (int) Math.min(CHUNK_SIZE - skip, remaining);
+                if (chunk.number() != offset / CHUNK_SIZE || chunk.content().length < skip + expected) {
+                    throw new IOException("Invalid file chunk for " + fileId);
+                }
+                output.write(chunk.content(), skip, expected);
+                offset += expected;
+                remaining -= expected;
+            }
+        }
+    }
+
+    private static ResponseStatusException badRequest(String message) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+    }
+
+    private record Chunk(int number, byte[] content) {}
 }

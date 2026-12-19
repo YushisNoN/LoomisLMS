@@ -1,7 +1,8 @@
 package com.loomis.lms.loomislmsbackend.config;
 
 import com.loomis.lms.loomislmsbackend.services.JwtService;
-import io.jsonwebtoken.Claims;
+import com.loomis.lms.loomislmsbackend.entity.UserRole;
+import com.loomis.lms.loomislmsbackend.repository.UserRepository;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -17,12 +18,15 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.UUID;
 
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     @Autowired
     private JwtService jwtService;
+    @Autowired
+    private UserRepository users;
 
     @Override
     protected void doFilterInternal(
@@ -36,19 +40,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (header != null && header.startsWith("Bearer ")) {
             String token = header.substring(7);
             try {
-                Claims claims = jwtService.extractClaims(token);
-
-                String userId = claims.getSubject();
-                String role = claims.get("role", String.class);
-                UsernamePasswordAuthenticationToken authentication =
-                        new UsernamePasswordAuthenticationToken(
-                                userId,
-                                null,
-                                List.of(new SimpleGrantedAuthority("ROLE_" + role))
-                        );
-
-                SecurityContextHolder.getContext()
-                        .setAuthentication(authentication);
+                var claims = jwtService.extractClaims(token);
+                UUID userId = UUID.fromString(claims.getSubject());
+                Integer version = claims.get("sessionVersion", Integer.class);
+                users.findById(userId).filter(user -> !user.isAccessBlocked()
+                        && user.getSessionVersion() == (version == null ? 0 : version)).ifPresent(user -> {
+                    var role = new SimpleGrantedAuthority("ROLE_" + user.getRole());
+                    var authorities = user.getRole() == UserRole.ADMIN
+                            ? List.of(role, new SimpleGrantedAuthority("ROLE_TEACHER")) : List.of(role);
+                    var authentication = new UsernamePasswordAuthenticationToken(userId.toString(), null, authorities);
+                    SecurityContextHolder.getContext().setAuthentication(authentication);
+                });
 
             } catch (Exception exception) {
                 SecurityContextHolder.clearContext();

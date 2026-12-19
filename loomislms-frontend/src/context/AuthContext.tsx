@@ -5,7 +5,7 @@ interface User {
     id: string
     email: string
     name: string
-    role: 'STUDENT' | 'TEACHER' | 'ADMIN'
+    role: 'STUDENT' | 'TEACHER' | 'MODERATOR' | 'ADMIN'
 }
 
 interface AuthContextType {
@@ -28,7 +28,7 @@ interface AuthProviderProps {
     children: ReactNode
 }
 
-const API_URL = 'http://localhost:8080/api/auth'
+const API_URL = `http://localhost:8080/api/auth`
 
 export function AuthProvider({ children }: AuthProviderProps) {
     const [user, setUser] = useState<User | null>(null)

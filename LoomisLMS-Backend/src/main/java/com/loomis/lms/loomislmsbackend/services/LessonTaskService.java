@@ -4,6 +4,8 @@ import com.loomis.lms.loomislmsbackend.entity.Lesson;
 import com.loomis.lms.loomislmsbackend.entity.LessonFile;
 import com.loomis.lms.loomislmsbackend.entity.LessonTask;
 import com.loomis.lms.loomislmsbackend.entity.LessonTaskType;
+import com.loomis.lms.loomislmsbackend.dto.CodingTestCase;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.loomis.lms.loomislmsbackend.repository.LessonFileRepository;
 import com.loomis.lms.loomislmsbackend.repository.LessonTaskRepository;
 import com.loomis.lms.loomislmsbackend.repository.LessonRepository;
@@ -27,15 +29,20 @@ public class LessonTaskService {
     private final LessonRepository lessonRepository;
     private final LessonFileRepository fileRepository;
     private final ProgrammingLanguageCatalog languages;
+    private final ObjectMapper objectMapper;
+    private final EjudgeProvisioningService provisioning;
 
     public LessonTaskService(
             LessonTaskRepository taskRepository, LessonFileRepository fileRepository,
-            ProgrammingLanguageCatalog languages, LessonRepository lessonRepository
+            ProgrammingLanguageCatalog languages, LessonRepository lessonRepository,
+            ObjectMapper objectMapper, EjudgeProvisioningService provisioning
     ) {
         this.taskRepository = taskRepository;
         this.fileRepository = fileRepository;
         this.languages = languages;
         this.lessonRepository = lessonRepository;
+        this.objectMapper = objectMapper;
+        this.provisioning = provisioning;
     }
 
     public List<LessonTask> getTasks(Lesson lesson) {
@@ -104,7 +111,7 @@ public class LessonTaskService {
         String normalizedTitle = title == null || title.isBlank() ? null : title.strip();
         String content = null;
         LessonFile media = null;
-        if (type == LessonTaskType.THEORY || type == LessonTaskType.CODING_TASK) {
+        if (type == LessonTaskType.THEORY || type == LessonTaskType.CODING_TASK || type == LessonTaskType.WRITTEN) {
             if (statement == null || statement.isBlank()) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Заполните текст задания");
             }
@@ -164,6 +171,50 @@ public class LessonTaskService {
         LessonTask task = getTask(lesson, taskId);
         if (task.getType() != LessonTaskType.TEST) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Задание не является тестом");
+        }
+        return task;
+    }
+
+    @Transactional
+    public LessonTask updateCodingSettings(Lesson lesson, UUID taskId, Integer points, Integer timeLimitMs,
+                                           Integer memoryLimitMb, Integer maxAttempts,
+                                           List<CodingTestCase> tests, String checkerMode, String customCheckerSource,
+                                           String customValidatorSource) {
+        LessonTask task = getTask(lesson, taskId);
+        if (task.getType() != LessonTaskType.CODING_TASK) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Это не задача с кодом");
+        }
+        if (task.getTitle() == null || task.getTitle().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Укажите название задачи");
+        }
+        if (points == null || points < 0 || points > 10000
+                || timeLimitMs == null || timeLimitMs < 100 || timeLimitMs > 60000
+                || memoryLimitMb == null || memoryLimitMb < 16 || memoryLimitMb > 4096
+                || maxAttempts == null || maxAttempts < 0 || maxAttempts > 1000) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Проверьте баллы, лимиты и число попыток");
+        }
+        if (tests == null || tests.isEmpty() || tests.size() > 200 || tests.stream().anyMatch(t -> t.input() == null
+                || t.output() == null || t.input().length() > 1_000_000 || t.output().length() > 1_000_000)
+                || tests.stream().mapToLong(t -> (long) t.input().length() + t.output().length()).sum() > 2_000_000)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Добавьте от 1 до 200 тестов с входными данными и ответом");
+        if (!List.of("EXACT", "WHITESPACE", "INTEGER", "CUSTOM").contains(checkerMode))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Неизвестный режим проверки");
+        if ("CUSTOM".equals(checkerMode) && (customCheckerSource == null || customCheckerSource.isBlank()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Добавьте исходный код чекера");
+        if (customCheckerSource != null && customCheckerSource.length() > 100_000
+                || customValidatorSource != null && customValidatorSource.length() > 100_000) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Исходный код чекера или валидатора слишком большой");
+        }
+        try {
+            String json = objectMapper.writeValueAsString(tests);
+            String problemName = "L" + task.getId().toString().replace("-", "").substring(0, 8);
+            task.configureCoding(points, timeLimitMs, memoryLimitMb, maxAttempts, provisioning.getContestId(), problemName,
+                    json, checkerMode, customCheckerSource, customValidatorSource);
+            provisioning.enqueue(task);
+        } catch (ResponseStatusException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
         }
         return task;
     }

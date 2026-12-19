@@ -22,7 +22,7 @@ public class RefreshTokenService {
 
     private static final Duration REFRESH_TOKEN_TTL = Duration.ofDays(7);
 
-    public String createRefreshToken(UUID userId) {
+    public String createRefreshToken(UUID userId, int sessionVersion) {
         byte[] bytes = new byte[32];
         secureRandom.nextBytes(bytes);
 
@@ -34,16 +34,19 @@ public class RefreshTokenService {
 
         redisTemplate.opsForValue().set(
                 key,
-                userId.toString(),
+                userId + ":" + sessionVersion,
                 REFRESH_TOKEN_TTL
         );
 
         return refreshToken;
     }
 
-    public String getUserId(String refreshToken) {
+    public Session consume(String refreshToken) {
         String key = "refresh:" + hashToken(refreshToken);
-        return redisTemplate.opsForValue().get(key);
+        String value = redisTemplate.opsForValue().getAndDelete(key);
+        if (value == null) return null;
+        String[] fields = value.split(":", 2);
+        return new Session(UUID.fromString(fields[0]), fields.length == 1 ? 0 : Integer.parseInt(fields[1]));
     }
 
     public void deleteRefreshToken(String refreshToken) {
@@ -61,8 +64,5 @@ public class RefreshTokenService {
         }
     }
 
-    public String rotateRefreshToken(String oldRefreshToken, UUID userId) {
-        deleteRefreshToken(oldRefreshToken);
-        return createRefreshToken(userId);
-    }
+    public record Session(UUID userId, int version) {}
 }

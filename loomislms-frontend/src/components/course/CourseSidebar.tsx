@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import Button from '../ui/Button'
 import type { Lesson, Module } from './courseTypes'
+import { learningStatusLabels, type Progress } from './CourseProgress'
 
 interface Props {
     modules: Module[]
@@ -9,6 +10,7 @@ interface Props {
     loadingModules: Record<string, boolean>
     moduleErrors: Record<string, string>
     selectedLessonId: string | null
+    progress?: Progress | null
     onToggleModule: (moduleId: string) => void
     onRetryModule: (moduleId: string) => void
     onOpenLesson: (moduleId: string, lesson: Lesson) => void
@@ -21,6 +23,7 @@ interface ModuleLessonListProps {
     isLoading: boolean
     error: string
     selectedLessonId: string | null
+    progress?: Progress | null
     onRetry: () => void
     onOpenLesson: (lesson: Lesson) => void
 }
@@ -31,6 +34,7 @@ function ModuleLessonList({
     isLoading,
     error,
     selectedLessonId,
+    progress,
     onRetry,
     onOpenLesson
 }: ModuleLessonListProps) {
@@ -59,7 +63,9 @@ function ModuleLessonList({
 
     return (
         <ul className="space-y-1">
-            {lessons.map((lesson, lessonIndex) => (
+            {lessons.map((lesson, lessonIndex) => {
+                const state = progress?.lessons.find(item => item.lessonId === lesson.id)
+                return (
                 <li key={lesson.id}>
                     <button
                         type="button"
@@ -73,10 +79,16 @@ function ModuleLessonList({
                         <span className="shrink-0 tabular-nums">
                             {moduleNumber}.{lessonIndex + 1}
                         </span>
-                        <span className="min-w-0 wrap-break-word">{lesson.title}</span>
+                        <span className="min-w-0 wrap-break-word">
+                            {lesson.title}
+                            {state && <span className={`block text-xs ${state.status === 'COMPLETED' ? 'text-emerald-300' : 'text-gray-400'}`}>
+                                {learningStatusLabels[state.status]}
+                            </span>}
+                        </span>
                     </button>
                 </li>
-            ))}
+                )
+            })}
         </ul>
     )
 }
@@ -88,6 +100,7 @@ function CourseSidebar({
     loadingModules,
     moduleErrors,
     selectedLessonId,
+    progress,
     onToggleModule,
     onRetryModule,
     onOpenLesson,
@@ -123,6 +136,7 @@ function CourseSidebar({
                 {modules.map((module, moduleIndex) => {
                     const expanded = expandedModule === module.id
                     const moduleNumber = moduleIndex + 1
+                    const state = progress?.modules.find(item => item.moduleId === module.id)
 
                     return (
                         <li key={module.id}>
@@ -136,7 +150,11 @@ function CourseSidebar({
                             >
                                 <span className="flex min-w-0 gap-2 font-medium">
                                     <span className="shrink-0 tabular-nums">{moduleNumber}.</span>
-                                    <span className="min-w-0 wrap-break-word">{module.title}</span>
+                                    <span className="min-w-0 wrap-break-word">{module.title}
+                                        {state && <span className="block text-xs text-gray-400">
+                                            {state.completedLessons} из {state.totalLessons} · {learningStatusLabels[state.status]}
+                                        </span>}
+                                    </span>
                                 </span>
                                 <span aria-hidden="true" className="text-violet-300">
                                     {expanded ? '−' : '+'}
@@ -157,6 +175,7 @@ function CourseSidebar({
                                         isLoading={loadingModules[module.id] === true}
                                         error={moduleErrors[module.id] ?? ''}
                                         selectedLessonId={selectedLessonId}
+                                        progress={progress}
                                         onRetry={() => onRetryModule(module.id)}
                                         onOpenLesson={lesson => onOpenLesson(module.id, lesson)}
                                     />
