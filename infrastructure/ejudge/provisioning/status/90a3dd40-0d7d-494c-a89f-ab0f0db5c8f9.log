@@ -1,0 +1,17 @@
+ej-import-contest: info: unpacking archive with /usr/bin/unzip
+Stdout:
+Archive:  /provisioning/inbox/90a3dd40-0d7d-494c-a89f-ab0f0db5c8f9.zip
+  inflating: problems/Lf0f072e9/tests/001.dat  
+  inflating: problems/Lf0f072e9/tests/001.ans  
+  inflating: problems/Lf0f072e9/tests/002.dat  
+  inflating: problems/Lf0f072e9/tests/002.ans  
+  inflating: problems/Lf0f072e9/tests/003.dat  
+  inflating: problems/Lf0f072e9/tests/003.ans  
+  inflating: problems/Lf0f072e9/tests/004.dat  
+  inflating: problems/Lf0f072e9/tests/004.ans  
+  inflating: problems/Lf0f072e9/tests/005.dat  
+  inflating: problems/Lf0f072e9/tests/005.ans  
+  inflating: problems/Lf0f072e9/problem.cfg  
+
+ej-import-contest: info: status: 0
+ej-import-contest: error: no tests for problem 'Lf0f072e9'

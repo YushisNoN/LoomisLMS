@@ -1,0 +1,22 @@
+ej-import-contest: info: unpacking archive with /usr/bin/unzip
+Stdout:
+Archive:  /provisioning/inbox/1b0b530e-6337-496f-9d40-e80715b77f52.zip
+  inflating: problems/L4228932e/tests/001.dat  
+  inflating: problems/L4228932e/tests/001.ans  
+  inflating: problems/L4228932e/tests/002.dat  
+  inflating: problems/L4228932e/tests/002.ans  
+  inflating: problems/L4228932e/tests/003.dat  
+  inflating: problems/L4228932e/tests/003.ans  
+  inflating: problems/L4228932e/tests/004.dat  
+  inflating: problems/L4228932e/tests/004.ans  
+  inflating: problems/L4228932e/tests/005.dat  
+  inflating: problems/L4228932e/tests/005.ans  
+  inflating: problems/L4228932e/problem.cfg  
+
+ej-import-contest: info: status: 0
+ej-import-contest: info: test count = 5 for problem 'L4228932e'
+ej-import-contest: info: answer count = 5 for problem 'L4228932e'
+ej-import-contest: warning: 'max_stack_size' attribute is undefined in 'problems/L4228932e/problem.cfg', default value is 268435456
+ej-import-contest: warning: 'test_score' attribute is undefined in 'problems/L4228932e/problem.cfg', default value is 0
+ej-import-contest: warning: 'run_penalty' attribute is undefined in 'problems/L4228932e/problem.cfg', default value is 0
+compile_servers_collect: failed to scan spool directory '/home/ej-compile-spool': 2, No such file or directory

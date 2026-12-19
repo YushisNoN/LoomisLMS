@@ -1,0 +1,189 @@
+<%
+%><%@include "unpriv_includes.csp"
+%><%
+#include "ejudge/ejudge_cfg.h"
+#include "ejudge/oauth.h"
+%><%@set ac_prefix = "NEW_SRV_ACTION_"
+%><%@set err_prefix = "NEW_SRV_ERR_"
+%><%@set getter_name = "csp_get_unpriv_login_page"
+%><%@page csp_view_unpriv_login_page(PageInterface *ps, FILE *log_f, FILE *out_f, struct http_request_info *phr)
+%><%@include "unpriv_stdvars.csp"
+%><%
+  time_t cur_time;
+  __attribute__((unused)) int vis_flag = 0;
+  const unsigned char *login_str = NULL;
+  const unsigned char *password_str = NULL;
+  const unsigned char *prob_name = NULL;
+  unsigned char title[1024];
+
+  if (phr->contest_id <= 0 || contests_get(phr->contest_id, &cnts) < 0 || !cnts) {
+    FAIL(NEW_SRV_ERR_INV_CONTEST_ID);
+  }
+  if (phr->locale_id < 0 && cnts->default_locale_num >= 0)
+    phr->locale_id = cnts->default_locale_num;
+  if (phr->locale_id < 0) phr->locale_id = 0;
+  if (!contests_check_team_ip(phr->contest_id, &phr->ip, phr->ssl_flag)) {
+    fprintf(log_f, "%s://%s is not allowed for USER for contest %d\n",
+            ns_ssl_flag_str[phr->ssl_flag], xml_unparse_ipv6(&phr->ip), phr->contest_id);
+    FAIL(NEW_SRV_ERR_PERMISSION_DENIED);
+  }
+  if (cnts->closed) {
+    fprintf(log_f, "contest %d is closed", cnts->id);
+    FAIL(NEW_SRV_ERR_SERVICE_NOT_AVAILABLE);
+  }
+  if (!cnts->managed) {
+    fprintf(log_f, "contest %d is not managed", cnts->id);
+    FAIL(NEW_SRV_ERR_SERVICE_NOT_AVAILABLE);
+  }
+
+  extra = ns_get_contest_extra(cnts, phr->config);
+  if (!extra) FAIL(NEW_SRV_ERR_INTERNAL);
+
+  cur_time = time(0);
+  watched_file_update(&extra->copyright, cnts->copyright_file, cur_time);
+  extra->copyright_txt = extra->copyright.text;
+  if (!extra->header_txt || !extra->footer_txt || !extra->separator_txt) {
+    extra->header_txt = ns_fancy_header;
+    if (extra->copyright_txt) extra->footer_txt = ns_fancy_footer_2;
+    else extra->footer_txt = ns_fancy_footer;
+    extra->separator_txt = ns_fancy_separator;
+  }
+
+%><s:read var="login_str" name="login" ignoreerrors="yes" /><%
+%><s:read var="password_str" name="password" ignoreerrors="yes" /><%
+%><s:read var="prob_name" ignoreerrors="yes" /><%
+
+  phr->hidden_vars = "";
+  l10n_setlocale(phr->locale_id);
+  if (phr->locale_id == 0 && cnts->name_en) {
+    snprintf(title, sizeof(title), "%s [%s]", _("User login page"), cnts->name_en);
+  } else {
+    snprintf(title, sizeof(title), "%s [%s]", _("User login page"), cnts->name);
+  }
+%><%@include "unpriv_simple_header.csp"
+%><s:form>
+<s:hidden name="contest_id" value="phr->contest_id" />
+<s:hidden name="role" value="0" checkExpr=">= 0" />
+<s:hidden name="prob_name" checkExpr="" />
+<% if (cnts->disable_locale_change) {
+%><s:hidden name="locale_id" value="phr->locale_id" /><%
+} %>
+<div class="user_actions"><table class="menu"><tr>
+<td class="menu"><div class="user_action_item"><s:_>login</s:_>: <s:textfield name="login" size="8" value="login_str" /></div></td>
+<td class="menu"><div class="user_action_item"><s:_>password</s:_>: <s:password name="password" size="8" value="password_str"/></div></td>
+<%  if (!cnts->disable_locale_change) {
+%><td class="menu"><div class="user_action_item"><s:_>language</s:_>: <% l10n_html_locale_select(out_f, phr->locale_id); %></div></td><%
+  }
+%>
+<td class="menu"><div class="user_action_item"><s:submit ac="main-page" label="Log in" /></div></td>
+
+<td class="menu"><div class="contest_actions_item">
+<table class="menu">
+<%
+  if (cnts && cnts->assign_logins && cnts->force_registration
+      && cnts->register_url && contests_check_register_ip_2(cnts, &phr->ip, phr->ssl_flag) > 0
+      && (cnts->reg_deadline <= 0 || cur_time < cnts->reg_deadline)) {
+    if (phr->config->disable_new_users <= 0) {
+      if (cnts->assign_logins) {
+%><s:url name="RegisterUrl" script="register" ac="reg-create-account-page">
+    <s:param name="contest_id" value="phr->contest_id" />
+    <s:param name="locale_id" value="phr->locale_id" />
+</s:url><tr><td align="right" class="menu"><s:a class="menu" url="RegisterUrl"><s:_>Registration</s:_></s:a></td></tr><%
+      } else {
+%><s:url name="RegisterUrl" script="register" ac="main-page">
+    <s:param name="contest_id" value="phr->contest_id" />
+    <s:param name="locale_id" value="phr->locale_id" />
+</s:url><tr><td align="right" class="menu"><s:a class="menu" url="RegisterUrl"><s:_>Registration</s:_></s:a></td></tr><%
+      }
+    }
+    vis_flag++;
+  } else if (cnts && cnts->register_url && contests_check_register_ip_2(cnts, &phr->ip, phr->ssl_flag) > 0
+             && (cnts->reg_deadline <= 0 || cur_time < cnts->reg_deadline)) {
+    if (phr->config->disable_new_users <= 0) {
+%><s:url name="RegisterUrl" script="register" ac="reg-login-page">
+    <s:param name="contest_id" value="phr->contest_id" />
+    <s:param name="locale_id" value="phr->locale_id" />
+</s:url><tr><td align="right" class="menu"><s:a class="menu" url="RegisterUrl"><s:_>Registration</s:_></s:a></td></tr><%
+    }
+  }
+%>
+<%  if (cnts && cnts->enable_password_recovery && cnts->disable_team_password) {
+%>
+<s:url name="ForgotPassword1Url" ac="forgot-password-1">
+    <s:param name="contest_id" value="phr->contest_id" />
+    <s:param name="locale_id" value="phr->locale_id" />
+</s:url>
+<tr><td align="right" class="menu"><font size="-1"><s:a class="menu" url="ForgotPassword1Url"><s:_>Forgot password?</s:_></s:a></font></td></tr>
+<%
+  }
+%>
+</table>
+</div></td>
+</tr></table></div>
+</s:form>
+
+
+<%@include "unpriv_separator.csp"
+%>
+
+<br/>
+<br/>
+<%
+  if (cnts && cnts->enable_oauth) {
+%>
+<s:url name="LoginWithGoogleUrl" ac="oauth-login-1">
+    <s:param name="contest_id" value="phr->contest_id" />
+    <s:param name="provider" value='"google"' />
+</s:url>
+<s:url name="LoginWithVKUrl" ac="oauth-login-1">
+    <s:param name="contest_id" value="phr->contest_id" />
+    <s:param name="provider" value='"vk"' />
+</s:url>
+<s:url name="LoginWithYandexUrl" ac="oauth-login-1">
+    <s:param name="contest_id" value="phr->contest_id" />
+    <s:param name="provider" value='"yandex"' />
+</s:url>
+<s:url name="LoginWithOIDCUrl" ac="oauth-login-1">
+    <s:param name="contest_id" value="phr->contest_id" />
+    <s:param name="provider" value='"oidc"' />
+</s:url>
+<p>
+<%
+    if (oauth_is_available_num(phr->config, 1)) {
+%>
+<s:a url="LoginWithGoogleUrl"><img src="<s:config name="style-prefix" />icons/btn_google_signin_dark_normal_web.png" alt="google auth"></img></s:a>
+<%
+    }
+    if (oauth_is_available_num(phr->config, 2)) {
+%>
+<s:a url="LoginWithVKUrl"><img src="<s:config name="style-prefix" />icons/vk-logo.jpeg" alt="vk auth" width="46"></img></s:a>
+<%
+    }
+    if (oauth_is_available_num(phr->config, 3)) {
+%>
+<s:a url="LoginWithYandexUrl"><img src="<s:config name="style-prefix" />icons/yandex-logo.png" alt="yandex auth"></img></s:a>
+<%
+    }
+    if (oauth_is_available_num(phr->config, 4)) {
+%>
+<s:a url="LoginWithOIDCUrl"><img src="<s:config name="style-prefix" />icons/oidc-logo.svg" alt="OIDC auth" height="46px"></img></s:a>
+<%
+    }
+%>
+</p>
+<%
+  }
+%>
+<br/>
+<br/>
+<%
+  watched_file_update(&extra->welcome, cnts->welcome_file, cur_time);
+  if (extra->welcome.text && extra->welcome.text[0]) {
+    fprintf(out_f, "%s", extra->welcome.text);
+  }
+%><%@include "unpriv_footer.csp"
+%><%
+cleanup:;
+  l10n_resetlocale();
+  html_armor_free(&ab);
+%>

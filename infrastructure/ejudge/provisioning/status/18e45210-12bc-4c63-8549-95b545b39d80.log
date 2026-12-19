@@ -1,0 +1,67 @@
+ej-import-contest: info: unpacking archive with /usr/bin/unzip
+Stdout:
+Archive:  /provisioning/inbox/18e45210-12bc-4c63-8549-95b545b39d80.zip
+  inflating: problems/Lf0f072e9/tests/001.dat  
+  inflating: problems/Lf0f072e9/tests/001.ans  
+  inflating: problems/Lf0f072e9/tests/002.dat  
+  inflating: problems/Lf0f072e9/tests/002.ans  
+  inflating: problems/Lf0f072e9/tests/003.dat  
+  inflating: problems/Lf0f072e9/tests/003.ans  
+  inflating: problems/Lf0f072e9/tests/004.dat  
+  inflating: problems/Lf0f072e9/tests/004.ans  
+  inflating: problems/Lf0f072e9/tests/005.dat  
+  inflating: problems/Lf0f072e9/tests/005.ans  
+  inflating: problems/Lf0f072e9/problem.cfg  
+
+ej-import-contest: info: status: 0
+ej-import-contest: info: test count = 5 for problem 'Lf0f072e9'
+ej-import-contest: info: answer count = 5 for problem 'Lf0f072e9'
+ej-import-contest: warning: 'max_stack_size' attribute is undefined in 'problems/Lf0f072e9/problem.cfg', default value is 268435456
+ej-import-contest: warning: 'test_score' attribute is undefined in 'problems/Lf0f072e9/problem.cfg', default value is 0
+ej-import-contest: warning: 'run_penalty' attribute is undefined in 'problems/Lf0f072e9/problem.cfg', default value is 0
+ej-import-contest: info: created problem 5: 'Lf0f072e9'
+ej-import-contest: info: generating makefile for 'A'
+ej-import-contest: info: generating makefile for 'B'
+ej-import-contest: info: generating makefile for 'L0f47d406'
+ej-import-contest: info: generating makefile for 'L4228932e'
+ej-import-contest: info: generating makefile for 'Lf0f072e9'
+ej-import-contest: info: performing 'make clean' for problem 'A'
+Stdout: rm -f *.o *.class *.exe *~ *.bak
+
+Stderr: 
+ej-import-contest: info: performing 'make clean' for problem 'B'
+Stdout: rm -f *.o *.class *.exe *~ *.bak solutions/*.o solutions/b_gcc
+
+Stderr: 
+ej-import-contest: info: performing 'make clean' for problem 'L0f47d406'
+Stdout: rm -f *.o *.class *.exe *~ *.bak
+
+Stderr: 
+ej-import-contest: info: performing 'make clean' for problem 'L4228932e'
+Stdout: rm -f *.o *.class *.exe *~ *.bak
+
+Stderr: 
+ej-import-contest: info: performing 'make clean' for problem 'Lf0f072e9'
+Stdout: rm -f *.o *.class *.exe *~ *.bak
+
+Stderr: 
+ej-import-contest: info: performing 'make all' for problem 'A'
+Stdout: make: Nothing to be done for 'all'.
+
+Stderr: 
+ej-import-contest: info: performing 'make all' for problem 'B'
+Stdout: cd "solutions" && gcc -DEJUDGE -Wall -g -O2 -std=gnu11 -Wno-pointer-sign b_gcc.c -ob_gcc -lm
+
+Stderr: 
+ej-import-contest: info: performing 'make all' for problem 'L0f47d406'
+Stdout: make: Nothing to be done for 'all'.
+
+Stderr: 
+ej-import-contest: info: performing 'make all' for problem 'L4228932e'
+Stdout: make: Nothing to be done for 'all'.
+
+Stderr: 
+ej-import-contest: info: performing 'make all' for problem 'Lf0f072e9'
+Stdout: make: Nothing to be done for 'all'.
+
+Stderr: 

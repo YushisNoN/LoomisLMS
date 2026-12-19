@@ -1,0 +1,47 @@
+services:
+  mariadb:
+    restart: always
+    image: "mariadb"
+    container_name: "mariadb"
+    ports:
+      - "127.0.0.1:3307:3306"
+    environment:
+      - MARIADB_ROOT_PASSWORD=blabla
+      - MARIADB_DATABASE=ejudge
+      - MARIADB_USER=ejudge
+      - MARIADB_PASSWORD=blabla
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+  ejudge:
+    restart: always
+    image: "blackav/ejudge:master"
+    container_name: "ejudge"
+    hostname: loomis-ejudge
+    ports:
+      - "127.0.0.1:90:80"
+    environment:
+      - EJUDGE_MYSQL_USER=ejudge
+      - EJUDGE_MYSQL_PASSWORD=blabla
+      - EJUDGE_MYSQL_DATABASE=ejudge
+      - EJUDGE_MYSQL_HOST=mariadb
+    volumes:
+      - ejudge_data:/home/judges
+    depends_on:
+      - mariadb
+
+  ejudge-provisioner:
+    build: ./provisioner
+    container_name: "ejudge-provisioner"
+    restart: always
+    entrypoint: ["/bin/sh", "/provisioner.sh"]
+    volumes:
+      - ejudge_data:/home/judges
+      - ./provisioning:/provisioning
+      - ./provisioner.sh:/provisioner.sh:ro
+    depends_on:
+      - ejudge
+
+volumes:
+  mysql_data:
+  ejudge_data:

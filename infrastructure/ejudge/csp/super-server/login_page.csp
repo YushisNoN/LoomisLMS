@@ -1,0 +1,99 @@
+<%
+%><%@include "includes.csp"
+%><%
+#include "ejudge/oauth.h"
+
+int
+is_configured(
+        const struct ejudge_cfg *config,
+        const unsigned char *provider)
+{
+    return ejudge_cfg_get_plugin_config(config, "auth", provider) != NULL;
+}
+
+%><%@set getter_name = "csp_get_login_page"
+%><%@set ac_prefix = "SSERV_CMD_"
+%><%@page csp_view_login_page(PageInterface *pg, FILE *log_f, FILE *out_f, struct http_request_info *phr)
+%><%@include "stdvars.csp"
+%><%
+    const unsigned char *title = 0;
+    unsigned char title_buf[1024];
+    const unsigned char *subtitle = 0;
+
+    snprintf(title_buf, sizeof(title_buf), "serve-control: %s", phr->http_host);
+    title = title_buf;
+%><%@include "header.csp"
+%>
+
+<s:form>
+    <table>
+        <tr>
+            <td><s:_>Login</s:_></td>
+            <td><s:textfield name="login" size="16" value="" /></td>
+        </tr>
+        <tr>
+            <td><s:_>Password</s:_></td>
+            <td><s:password name="password" size="16" value="" /></td>
+        </tr>
+        <tr>
+            <td>&nbsp;</td>
+            <td><s:submit name="submit" label="Log in" /></td>
+        </tr>
+    </table>
+</s:form>
+
+<br/>
+<br/>
+<%
+  if (phr->config && phr->config->enable_oauth) {
+%>
+<s:url name="LoginWithGoogleUrl" script="client" ac="'oauth-login-1'">
+    <s:param name="role" value='"admin"' />
+    <s:param name="provider" value='"google"' />
+</s:url>
+<s:url name="LoginWithVKUrl" script="client" ac="'oauth-login-1'">
+    <s:param name="role" value='"admin"' />
+    <s:param name="provider" value='"vk"' />
+</s:url>
+<s:url name="LoginWithYandexUrl" script="client" ac="'oauth-login-1'">
+    <s:param name="role" value='"admin"' />
+    <s:param name="provider" value='"yandex"' />
+</s:url>
+<s:url name="LoginWithOIDCUrl" script="client" ac="'oauth-login-1'">
+    <s:param name="role" value='"admin"' />
+    <s:param name="provider" value='"oidc"' />
+</s:url>
+<p>
+<%
+    if (is_configured(phr->config, "google")) {
+%>
+<s:a url="LoginWithGoogleUrl"><img src="<s:config name="style-prefix" />icons/btn_google_signin_dark_normal_web.png" alt="google auth"></img></s:a>
+<%
+    }
+    if (is_configured(phr->config, "vk")) {
+%>
+<s:a url="LoginWithVKUrl"><img src="<s:config name="style-prefix" />icons/vk-logo.jpeg" alt="vk auth" width="46"></img></s:a>
+<%
+    }
+    if (is_configured(phr->config, "yandex")) {
+%>
+<s:a url="LoginWithYandexUrl"><img src="<s:config name="style-prefix" />icons/yandex-logo.png" alt="yandex auth"></img></s:a>
+<%
+    }
+    if (is_configured(phr->config, "oidc")) {
+%>
+<s:a url="LoginWithOIDCUrl"><img src="<s:config name="style-prefix" />icons/oidc-logo.svg" alt="OIDC auth" width="46"></img></s:a>
+<%
+    }
+%>
+</p>
+<%
+  }
+%>
+
+<%@include "footer.csp"
+%><%
+//cleanup:
+  l10n_resetlocale();
+  html_armor_free(&ab);
+%>

@@ -1,0 +1,89 @@
+<%
+%><%@include "priv_includes.csp"
+%><%
+#include "ejudge/fileutl.h"
+
+#include <sys/types.h>
+#include <sys/stat.h>
+
+%><%@set getter_name = "csp_get_priv_audit_log_page"
+%><%@set ac_prefix = "NEW_SRV_ACTION_"
+%><%@page csp_view_priv_audit_log_page(PageInterface *pg, FILE *log_f, FILE *out_f, struct http_request_info *phr)
+%><%@include "priv_stdvars.csp"
+%><%
+  int run_id;
+  struct run_entry re;
+  int rep_flag;
+  path_t audit_log_path;
+  struct stat stb;
+  char *audit_text = 0;
+  size_t audit_text_size = 0;
+  unsigned char title[1024];
+  int enable_main_menu = 0;
+
+  if (ns_parse_run_id(out_f, phr, cnts, extra, &run_id, 0) < 0) {
+    FAIL(NEW_SRV_ERR_INV_RUN_ID);
+  }
+
+  if (opcaps_check(phr->caps, OPCAP_CONTROL_CONTEST) < 0) {
+    FAIL(NEW_SRV_ERR_PERMISSION_DENIED);
+  }
+
+  if (run_id < 0 || run_id >= run_get_total(cs->runlog_state)
+      || run_get_entry(cs->runlog_state, run_id, &re) < 0) {
+    FAIL(NEW_SRV_ERR_INV_RUN_ID);
+  }
+
+  if ((rep_flag = serve_make_audit_read_path(cs, audit_log_path, sizeof(audit_log_path), &re)) < 0) {
+    FAIL(NEW_SRV_ERR_AUDIT_LOG_NONEXISTANT);
+  }
+  if (lstat(audit_log_path, &stb) < 0 || !S_ISREG(stb.st_mode)) {
+    FAIL(NEW_SRV_ERR_AUDIT_LOG_NONEXISTANT);
+  }
+
+  if (generic_read_file(&audit_text, 0, &audit_text_size, 0, 0, audit_log_path, 0) < 0) {
+    FAIL(NEW_SRV_ERR_DISK_READ_ERROR);
+  }
+
+  info("audit:%s:%d:%d:%d", phr->action_str, phr->user_id, phr->contest_id, run_id);
+
+  l10n_setlocale(phr->locale_id);
+  snprintf(title, sizeof(title), "%s %d", _("Viewing audit log for"), run_id);
+%><%@include "priv_header.csp"
+%>
+<s:url name="ViewSourceUrl" ac="view-source">
+    <s:param name="run_id" value="run_id" />
+</s:url>
+<s:url name="ViewReportUrl" ac="view-report">
+    <s:param name="run_id" value="run_id" />
+</s:url>
+<s:url name="ViewUserReportUrl" ac="view-user-report">
+    <s:param name="run_id" value="run_id" />
+</s:url>
+<s:url name="ViewAuditLogUrl" ac="view-audit-log">
+    <s:param name="run_id" value="run_id" />
+</s:url>
+
+<div id="main-menu">
+<ul>
+<li><s:a ac="main-page"><s:_>Main page</s:_></s:a></li>
+<li><s:a url="ViewSourceUrl"><s:_>Source</s:_></s:a></li>
+<li><s:a url="ViewReportUrl"><s:_>Report</s:_></s:a></li>
+<li><s:a url="ViewUserReportUrl"><s:_>User report</s:_></s:a></li>
+<li><s:a class="current" url="ViewAuditLogUrl"><s:_>Audit log</s:_></s:a></li>
+</ul></div>
+</div>
+
+<% if (!audit_text || !*audit_text) { %>
+<p><i><s:_>Audit log is empty</s:_></i></p>
+<% } else { %>
+<pre><s:v value="audit_text" /></pre>
+<% } %>
+
+<%@include "priv_footer.csp"
+%><%
+cleanup:
+  l10n_resetlocale();
+  html_armor_free(&ab);
+  xfree(audit_text);
+%>

@@ -1,0 +1,17 @@
+ej-import-contest: info: unpacking archive with /usr/bin/unzip
+Stdout:
+Archive:  /provisioning/inbox/09cf158d-c4dd-4bb9-97a8-26e3e4a1db00.zip
+  inflating: problems/L4228932e/tests/001.dat  
+  inflating: problems/L4228932e/tests/001.ans  
+  inflating: problems/L4228932e/tests/002.dat  
+  inflating: problems/L4228932e/tests/002.ans  
+  inflating: problems/L4228932e/tests/003.dat  
+  inflating: problems/L4228932e/tests/003.ans  
+  inflating: problems/L4228932e/tests/004.dat  
+  inflating: problems/L4228932e/tests/004.ans  
+  inflating: problems/L4228932e/tests/005.dat  
+  inflating: problems/L4228932e/tests/005.ans  
+  inflating: problems/L4228932e/problem.cfg  
+
+ej-import-contest: info: status: 0
+ej-import-contest: error: no tests for problem 'L4228932e'

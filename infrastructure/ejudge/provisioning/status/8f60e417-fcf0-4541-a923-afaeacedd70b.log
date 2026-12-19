@@ -1,0 +1,16 @@
+ej-import-contest: info: unpacking archive with /usr/bin/unzip
+Stdout:
+Archive:  /provisioning/inbox/8f60e417-fcf0-4541-a923-afaeacedd70b.zip
+  inflating: problems/L0f47d406/problem.cfg  
+  inflating: problems/L0f47d406/tests/001.dat  
+  inflating: problems/L0f47d406/tests/001.ans  
+  inflating: problems/L0f47d406/tests/002.dat  
+  inflating: problems/L0f47d406/tests/002.ans  
+
+ej-import-contest: info: status: 0
+ej-import-contest: info: test count = 2 for problem 'L0f47d406'
+ej-import-contest: info: answer count = 2 for problem 'L0f47d406'
+ej-import-contest: warning: 'max_stack_size' attribute is undefined in 'problems/L0f47d406/problem.cfg', default value is 268435456
+ej-import-contest: warning: 'test_score' attribute is undefined in 'problems/L0f47d406/problem.cfg', default value is 0
+ej-import-contest: warning: 'run_penalty' attribute is undefined in 'problems/L0f47d406/problem.cfg', default value is 0
+Failed to load compilation server '7fb07cc17855' configuration
